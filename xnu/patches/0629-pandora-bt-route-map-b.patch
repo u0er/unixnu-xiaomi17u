@@ -1,0 +1,63 @@
+diff --git a/bsd/dev/pandora_bt.c b/bsd/dev/pandora_bt.c
+index b31d3b2..aaf3359 100644
+--- a/bsd/dev/pandora_bt.c
++++ b/bsd/dev/pandora_bt.c
+@@ -2240,6 +2240,7 @@ static uint64_t bt_map_a_last_tx;
+ static int bt_map_a_reset_arm;
+ static int bt_map_a_reset_spent;
+ static int bt_map_a_recovery;
++static int bt_map_a_route;
+ /* 0602 calls this from bt_peri_tlv_stage() ~700 lines before its
+  * definition; clang 16 makes the implicit declaration a hard error,
+  * so the forward declaration is what lets the stack build at all.
+@@ -4661,7 +4662,7 @@ bt_peri_cc_read(unsigned window_ms, uint8_t *ev, unsigned cap, unsigned *got,
+ /* One place for the version the driver prints. It used to be a literal inside the
+  * banner and fell seven levels behind (the log said 20.24 while the code was
+  * 20.35), which makes any post-hoc reading of a log attribute the wrong revision. */
+-#define BT_PERI_VER "20.41E"
++#define BT_PERI_VER "20.42R"
+ 
+ /* Level 20.43: drain the line to silence, the way upstream qbt_geni does.
+  *
+@@ -6444,6 +6445,14 @@ bt_peri_map_a_tail_gate(unsigned frames, const char *what)
+ 	printf("PANDORA BT: %s: BID post %s (id %04x)\n", what,
+ 	    bid != 0xffffu ? "answered" : "silent", bid);
+ 	pandora_log_sync();
++	if (bt_map_a_route != 0) {
++		printf("PANDORA BT: %s: route: 0x19 begin marker unanswered in %u+%u ms; "
++		    "map B opens without a reset (20.12 route; BID %04x unmeasured, "
++		    "resident f0 04 %u)\n", what, BT_PERI_MAP_A_0X19_FIRST_MS,
++		    BT_PERI_MAP_A_0X19_WIDE_MS, bid, resident);
++		pandora_log_sync();
++		return 0;
++	}
+ 		/* Level 20.68 (v2065, 0620): BID ffff gets the same one reset, and a
+ 	 * replay that answers still withholds map B.
+ 	 *
+@@ -6564,6 +6573,12 @@ bt_peri_level20(void)
+ 		bt_peri_raw_dump(2000u, "PERI TME-L map B failure raw");
+ 		return err;
+ 	}
++	if (bt_map_a_route != 0) {
++		printf("PANDORA BT: level 20 route: map B sent on the 0x19-begin "
++		    "route (%u bytes, no reset)\n",
++		    (unsigned)sizeof(pandora_peri_tmel_mbn));
++		pandora_log_sync();
++	}
+ 	/* Measured: phase B's last frame is answered at t=11.209250, 100 us before
+ 	 * the 0x23 command itself (20.3 ms after the frame). The old 1000 ms window
+ 	 * delayed the next command by ~980 ms for no reason; 40 ms still catches
+@@ -6917,6 +6932,13 @@ pandora_bt_init(void)
+ 		    bt_map_a_recovery, BT_PERI_MAP_A_RECOVERY_OFF);
+ 		bt_map_a_recovery = BT_PERI_MAP_A_RECOVERY_OFF;
+ 	}
++	(void)PE_parse_boot_argn("pandora_bt_route", &bt_map_a_route,
++	    sizeof(bt_map_a_route));
++	if (bt_map_a_route != 0 && bt_map_a_route != 1) {
++		printf("PANDORA BT: pandora_bt_route=%d out of range, using 0\n",
++		    bt_map_a_route);
++		bt_map_a_route = 0;
++	}
+ 	if (!bt_level) {
+ 		return;
+ 	}
