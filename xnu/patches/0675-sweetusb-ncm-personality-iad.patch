@@ -1,0 +1,24 @@
+diff --git a/bsd/dev/sweet_usb.c b/bsd/dev/sweet_usb.c
+index 8537c8a..5957666 100644
+--- a/bsd/dev/sweet_usb.c
++++ b/bsd/dev/sweet_usb.c
+@@ -434,8 +434,9 @@ static const uint8_t ud_ncm_dev_desc[18] = {
+ 	18, 1, 0x00, 0x02, 0x00, 0x00, 0x00, 64,
+ 	0x09, 0x12, 0x01, 0x00, 0x00, 0x01, 1, 2, 3, 1,
+ };
+-static const uint8_t ud_ncm_cfg_desc[86] = {
+-	9, 2, 86, 0, 2, 1, 0, 0x80, 125,               /* config: 2 interfaces, 250 mA (bMaxPower is in 2 mA units) */
++static const uint8_t ud_ncm_cfg_desc[94] = {
++	9, 2, 94, 0, 2, 1, 0, 0x80, 125,               /* config: 2 interfaces, 250 mA (bMaxPower is in 2 mA units) */
++	8, 0x0b, 0, 2, 0x02, 0x0d, 0x00, 0,          /* IAD: the one CDC-NCM function if0..if1 */
+ 	9, 4, 0, 0, 1, 0x02, 0x0d, 0x00, 0,             /* if0 alt0: comm, NCM subclass 0Dh, 1 endpoint */
+ 	5, 0x24, 0x00, 0x10, 0x01,                      /* CDC header, bcdCDC 0x0110 */
+ 	5, 0x24, 0x06, 0, 1,                            /* union: master 0, slave 1 */
+@@ -447,6 +448,7 @@ static const uint8_t ud_ncm_cfg_desc[86] = {
+ 	7, 5, 0x81, 0x02, 0x00, 0x02, 0,                /* ep 0x81 bulk IN, 512 */
+ 	7, 5, 0x01, 0x02, 0x00, 0x02, 0,                /* ep 0x01 bulk OUT, 512 */
+ };
++typedef char ud_ncm_cfg_desc_must_be_94_bytes[(sizeof(ud_ncm_cfg_desc) == 94) ? 1 : -1];
+ /*
+  * Index 4 is the MAC the host adopts for its own end of the link, so it must be
+  * the PHONE's address: iMACAddress in the ethernet functional descriptor is what
