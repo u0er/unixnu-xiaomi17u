@@ -1,0 +1,124 @@
+diff --git a/bsd/dev/pandora_bt.c b/bsd/dev/pandora_bt.c
+--- a/bsd/dev/pandora_bt.c
++++ b/bsd/dev/pandora_bt.c
+@@ -2018,6 +2018,11 @@
+ #define BT_PERI_MAP_A_0X19_WIDE_MS  1500u
+ #define BT_PERI_MAP_A_TAIL_SCAN_MS  150u
+ #define BT_PERI_MAP_A_WITHHOLD      0x0c02
++/* 0633: Android trace 10.145364 -> 10.199460 is 54.096 ms, then map B's
++ * first frame at 10.202237 is 2.777 ms after the marker.  The cap is the
++ * gate this lane is judged against, not a driver wait. */
++#define BT_PERI_MAP_A_TRACE_SETTLE_MS 54u
++#define BT_PERI_MAP_B_OPEN_MAX_MS     5u
+ 
+ /* Level 20.69 (v2066, 0622a): stream-first reset, recovery 0.
+  *
+@@ -2241,6 +2246,15 @@
+ static int bt_map_a_reset_spent;
+ static int bt_map_a_recovery;
+ static int bt_map_a_route;
++/* 0633: trace-cadence route.  The 0x19 begin marker is fire-and-forget:
++ * Android sends it 54.1 ms after map A's last byte and puts B's first frame
++ * on the wire 2.777 ms later; it never waits for 04 0e ... 00 19. */
++static uint64_t bt_map_b_route_0x19_ms;
++static unsigned bt_map_b_route_settle_ms;
++static unsigned bt_map_b_route_send_ms;
++static unsigned bt_map_b_route_gap_ms;
++static bool bt_map_b_route_armed;
++static bool bt_map_b_route_done;
+ /* 0602 calls this from bt_peri_tlv_stage() ~700 lines before its
+  * definition; clang 16 makes the implicit declaration a hard error,
+  * so the forward declaration is what lets the stack build at all.
+@@ -5612,6 +5626,12 @@
+ 			pandora_log_sync();
+ 			return err;
+ 		}
++		if (bt_map_b_route_armed) {
++			bt_map_b_route_gap_ms = (unsigned)(bt_peri_uptime_ms() -
++			    bt_map_b_route_0x19_ms);
++			bt_map_b_route_armed = false;
++			bt_map_b_route_done = true;
++		}
+ 		sent += len;
+ 		seg++;
+ 		if (per_frame_cc) {
+@@ -5692,6 +5712,13 @@
+ 	    what, seg, sent, ccs, last_sub, wakes, flushed);
+ 	printf("PANDORA BT: %s: %u TX command(s), %llu byte(s) on the wire, no per-frame log\n",
+ 	    what, bt_tx_long_frames, (unsigned long long)bt_tx_long_bytes);
++	if (bt_map_b_route_done) {
++		printf("PANDORA BT: %s: route: 0x19 begin marker sent at +%u ms after map A last byte (settle entry +%u ms, fire-and-forget, no CC wait); map B first frame at +%u ms after 0x19 (trace 2.777 ms, cap %u ms -> %s)\n",
++		    what, bt_map_b_route_send_ms, bt_map_b_route_settle_ms,
++		    bt_map_b_route_gap_ms, BT_PERI_MAP_B_OPEN_MAX_MS,
++		    bt_map_b_route_gap_ms <= BT_PERI_MAP_B_OPEN_MAX_MS ? "PASS" : "FAIL");
++		pandora_log_sync();
++	}
+ 	pandora_log_sync();
+ 	return 0;
+ }
+@@ -6431,6 +6458,50 @@
+ 	unsigned resident = 0;
+ 	unsigned seq_step = 0;
+ 
++	/* 0633: route arm = trace cadence, not an ACK gate.
++	 *
++	 * bt2074 proved the old route arm still spent 250 + 1500 ms waiting for
++	 * a Command Complete that 0xfc00/0x19 never emits, then opened map B at
++	 * +1,906 ms; the ROM had already switched to its 15.98 KB/s f0 04
++	 * readback and B produced 0 Command Complete(s).  Android's captured
++	 * transaction sends the 5-byte marker 54.096 ms after map A's last byte
++	 * and B's first frame 2.777 ms later.  This branch does exactly that:
++	 * sleep to the 54 ms settle, raw-TX the marker, return; no BID query,
++	 * no event read, no drain, no log sync between marker and B. */
++	if (bt_map_a_route != 0) {
++		static const uint8_t begin[5] = { 0x01, 0x00, 0xfc, 0x01, 0x19 };
++		unsigned d = 0u;
++
++		bt_map_b_route_armed = false;
++		bt_map_b_route_done = false;
++		bt_map_b_route_gap_ms = 0u;
++		if (bt_map_a_last_tx != 0ull) {
++			d = (unsigned)(bt_peri_uptime_ms() - bt_map_a_last_tx);
++			if (d < BT_PERI_MAP_A_TRACE_SETTLE_MS) {
++				bt_sleep((BT_PERI_MAP_A_TRACE_SETTLE_MS - d) * 1000u);
++			}
++		}
++		bt_map_b_route_settle_ms = d;
++		err = bt_uart_tx(begin, sizeof(begin),
++		    "PERI TME-L map B begin 0x19");
++		if (err) {
++			printf("PANDORA BT: %s: route: 0x19 begin marker TX failed (error %d); map B withheld\n",
++			    what, err);
++			pandora_log_sync();
++			return err;
++		}
++		bt_map_b_route_send_ms = bt_map_a_last_tx != 0ull ?
++		    (unsigned)(bt_peri_uptime_ms() - bt_map_a_last_tx) :
++		    BT_PERI_MAP_A_TRACE_SETTLE_MS;
++		bt_map_b_route_0x19_ms = bt_peri_uptime_ms();
++		bt_map_b_route_armed = true;
++		/* No printf/pandora_log_sync here: the trace's B first frame is
++		 * 2.777 ms away and a synced log is exactly the kind of work that
++		 * would eat the <= 5 ms budget.  The line is printed after B's
++		 * first frame, when it can no longer perturb the open. */
++		return 0;
++	}
++
+ 	if (bt_map_a_last_tx != 0ull) {
+ 		unsigned d = (unsigned)(bt_peri_uptime_ms() - bt_map_a_last_tx);
+ 
+@@ -6477,14 +6548,6 @@
+ 	printf("PANDORA BT: %s: BID post %s (id %04x)\n", what,
+ 	    bid != 0xffffu ? "answered" : "silent", bid);
+ 	pandora_log_sync();
+-	if (bt_map_a_route != 0) {
+-		printf("PANDORA BT: %s: route: 0x19 begin marker unanswered in %u+%u ms; "
+-		    "map B opens without a reset (20.12 route; BID %04x unmeasured, "
+-		    "resident f0 04 %u)\n", what, BT_PERI_MAP_A_0X19_FIRST_MS,
+-		    BT_PERI_MAP_A_0X19_WIDE_MS, bid, resident);
+-		pandora_log_sync();
+-		return 0;
+-	}
+ 		/* Level 20.68 (v2065, 0620): BID ffff gets the same one reset, and a
+ 	 * replay that answers still withholds map B.
+ 	 *
