@@ -1,17 +1,11 @@
 #!/bin/bash
 set -euo pipefail
-# v32: the source files exist but stock bsd/conf/files has no pandora/sweet entries.
-here="$(cd "$(dirname "$0")" && pwd)"
-missing=0
-while IFS= read -r line; do
-  [ -n "$line" ] || continue
-  case "$line" in
-    iokit/*) target="iokit/conf/files.arm64" ;;
-    *) target="bsd/conf/files" ;;
-  esac
-  grep -Fqx "$line" "$target" 2>/dev/null || { printf '%s\n' "$line" >> "$target"; missing=$((missing+1)); }
-done < "$here/seed/pandora.files.append"
-echo "0008: pandora files entries added=$missing"
-# verify the critical sources are now named by the build
-grep -q 'bsd/dev/pandora_pas.c' bsd/conf/files
-grep -q 'iokit/Kernel/arm/SweetFramebuffer.cpp' iokit/conf/files.arm64
+# v35: the seed now carries the complete known-good bsd/conf/files (26 pandora entries).
+# Do not append a second broad list; verify the one authoritative registration.
+test -f bsd/conf/files
+n=$(grep -c '^bsd/dev/pandora_.*\.c' bsd/conf/files || true)
+test "$n" -ge 26 || { echo "0008: expected >=26 pandora entries, got $n" >&2; exit 1; }
+grep -q '^bsd/dev/pandora_pas.c' bsd/conf/files
+grep -q '^bsd/dev/pandora_bt.c' bsd/conf/files
+grep -q '^iokit/Kernel/arm/SweetFramebuffer.cpp' iokit/conf/files.arm64
+echo "0008: complete seed conf verified ($n pandora entries)"
