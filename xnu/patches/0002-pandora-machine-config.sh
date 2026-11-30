@@ -88,6 +88,29 @@ if '__ARM64_PMAP_SUBPAGE_L1__' not in text:
         raise SystemExit('0002: SWEET.h 16K marker not found')
     write(path, text.replace(marker, replacement, 1))
 
+# --- 4. proc_reg.h: stock xnu has no SWEET branch in the cache selector ----
+# osfmk/arm64/proc_reg.h picks MMU_I_CLINE/MMU_CLINE with one #elif chain and
+# ends in `#else / #error processor not supported`. Stock xnu (macOS 13.5,
+# xnu-8796) has branches for Apple SoCs, BCM2837 and VMAPPLE but none for the
+# SWEET provider board, so -DSWEET=1 alone still reaches the #error: run v17
+# (id 46421350983) failed 911 times at proc_reg.h:225 with the machine flags
+# already on the command line.
+path = Path('osfmk/arm64/proc_reg.h')
+text = read(path)
+if '#elif defined (SWEET)' not in text:
+    anchor = '#elif defined (VMAPPLE)'
+    branch = ('#elif defined (SWEET) /* Qualcomm Kryo 470: Cortex-A76 + Cortex-A55 */\n'
+              '\n'
+              '/* I-Cache. */\n'
+              '#define MMU_I_CLINE 6\n'
+              '\n'
+              '/* D-Cache. */\n'
+              '#define MMU_CLINE  6\n'
+              '\n')
+    if anchor not in text:
+        raise SystemExit('0002: proc_reg.h has no VMAPPLE selector to anchor SWEET')
+    write(path, text.replace(anchor, branch + anchor, 1))
+
 # --- 4. MASTER config (the seed copy is authoritative) ---------------------
 master = Path('config/MASTER.arm64.pandora')
 if not master.exists():
@@ -108,4 +131,5 @@ grep -q 'filter SWEET FUXI PANDORA' libkern/conf/Makefile.template
 grep -q '__ARM64_PMAP_SUBPAGE_L1__' pexpert/pexpert/arm64/SWEET.h
 test -f config/MASTER.arm64.pandora
 ! grep -q 'Unsupported CURRENT_MACHINE_CONFIG' makedefs/MakeInc.kernel
+[ "$(grep -c '^#elif defined (SWEET)' osfmk/arm64/proc_reg.h)" -eq 1 ]
 echo "0002: PANDORA machine config complete"
