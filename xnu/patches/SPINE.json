@@ -1,0 +1,97 @@
+{
+ "schema": 1,
+ "generated": "2026-11-30T15:24:41+0800",
+ "generator": "lane-patch20 (docs/LANE_PATCH20_2026-11-30.md); extends lane-patch19 BT spine with the 0681 USB tail",
+ "chain_sha256": "fb5c612209e5a46dae34fecee27dda7013434ae9c77b6cb790f8478d5efae928",
+ "chain_patch_count": 64,
+ "seed": {
+  "repo": ".temp/patchaudit22/full22_51",
+  "commit": "HEAD",
+  "tree": "b503f69a68d52526c4c9101054fbc86dbf4f92ef"
+ },
+ "semantics": {
+  "atomic": "A group is a single edit unit: applying a strict prefix of it never produces a tree that later members of the group can still apply to. Any member that fails must fail the job, never be skipped.",
+  "root": "first member; the node whose absence breaks the largest suffix",
+  "leaf_ok": "members with fanout 0 may still be skipped by build.sh, but they can only apply when every earlier member did; a skip there is a silent feature loss, not a crash, so it is still reported"
+ },
+ "groups": [
+  {
+   "id": "pandora-bt-aseg",
+   "file": "bsd/dev/pandora_bt.c",
+   "reason": "0595 hunk @@ -4219,56 +4223,135 @@ rewrites the v2061 comment block that 0593 adds at +4219,70; every later member edits functions introduced by the previous one. Context lines exist only after the predecessor, so -3 / fuzz / reordering cannot recover a skipped member.",
+   "root": "0593-pandora-bt-aseg-ack-retry-probe.patch",
+   "members": [
+    "0593-pandora-bt-aseg-ack-retry-probe.patch",
+    "0595-pandora-bt-aseg-resync.patch",
+    "0601-pandora-bt-rom-liveness.patch",
+    "0602-pandora-bt-map-a-reject-withhold.patch",
+    "0620-pandora-bt-map-a-bid-ffff-reset-once.patch",
+    "0622-pandora-bt-stream-first-reset.patch",
+    "0624-pandora-bt-drain-budget-0622b-b.patch",
+    "0625-pandora-bt-drain-window-0622b-c.patch",
+    "0626-pandora-bt-stream-gap-observe.patch",
+    "0627-pandora-bt-freshness-e.patch",
+    "0628-pandora-bt-drop-duplicate-arbitrate.patch",
+    "0629-pandora-bt-route-map-b.patch",
+    "0632-pandora-bt-reset-ack-subcmd3.patch",
+    "0677-pandora-bt-route-0x19-fire-and-forget.patch",
+    "0679-pandora-bt-route-0x19-quiet-open.patch"
+   ],
+   "fanout": {
+    "0593-pandora-bt-aseg-ack-retry-probe.patch": 14,
+    "0595-pandora-bt-aseg-resync.patch": 13,
+    "0601-pandora-bt-rom-liveness.patch": 12,
+    "0602-pandora-bt-map-a-reject-withhold.patch": 11,
+    "0620-pandora-bt-map-a-bid-ffff-reset-once.patch": 10,
+    "0622-pandora-bt-stream-first-reset.patch": 9,
+    "0624-pandora-bt-drain-budget-0622b-b.patch": 8,
+    "0625-pandora-bt-drain-window-0622b-c.patch": 7,
+    "0626-pandora-bt-stream-gap-observe.patch": 6,
+    "0627-pandora-bt-freshness-e.patch": 5,
+    "0628-pandora-bt-drop-duplicate-arbitrate.patch": 0,
+    "0629-pandora-bt-route-map-b.patch": 2,
+    "0632-pandora-bt-reset-ack-subcmd3.patch": 0,
+    "0677-pandora-bt-route-0x19-fire-and-forget.patch": 1,
+    "0679-pandora-bt-route-0x19-quiet-open.patch": 0
+   },
+   "evidence": ".temp/lane-patch19/spine_probe2.json"
+  },
+  {
+   "id": "sweetusb-rx-rearm",
+   "file": "bsd/dev/sweet_usb.c",
+   "reason": "0678 introduces rx_busy/rx_rsc and ud_rx_end()/ud_rx_arm() ordering; 0680 adds rx_rearm_pending/rx_rearm_why plus the completion barrier comment; 0681 edits that same comment block and the pending branch body. Skip-one replay on the 64-chain (dxb semantics: check, else skip and continue): skip 0678 -> 3 failures (0678,0680,0681); skip 0680 -> 2 (0680,0681); skip 0681 -> 1. A skipped 0680 therefore blocks 0681 and is a silent lost feature in build.sh.",
+   "root": "0678-sweetusb-rx-rearm-setconfig.patch",
+   "members": [
+    "0678-sweetusb-rx-rearm-setconfig.patch",
+    "0680-sweetusb-rx-rearm-completion.patch",
+    "0681-sweetusb-rx-rearm-force-pending.patch"
+   ],
+   "fanout": {
+    "0678-sweetusb-rx-rearm-setconfig.patch": 2,
+    "0680-sweetusb-rx-rearm-completion.patch": 1,
+    "0681-sweetusb-rx-rearm-force-pending.patch": 0
+   },
+   "evidence": ".temp/lane-patch20/usb_probe.json"
+  }
+ ],
+ "interleaving": {
+  "note": "spine members are not contiguous in chain order; a range-based gate would be wrong",
+  "chain_index": [
+   24,
+   26,
+   31,
+   32,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   45,
+   59,
+   61
+  ]
+ }
+}

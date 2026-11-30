@@ -1,0 +1,74 @@
+diff --git a/bsd/dev/pandora_bt.c b/bsd/dev/pandora_bt.c
+--- a/bsd/dev/pandora_bt.c
++++ b/bsd/dev/pandora_bt.c
+@@ -1286,6 +1286,11 @@ bt_tx_pad_trace(uint64_t start, uint32_t initial)
+ 	}
+ }
+ 
++/* 0634: the 0x19 marker TX is inside the <=5 ms open budget.  Its success
++ * print is deferred to the route line so the marker path itself does not
++ * print (and possibly sync) before map B's first frame. */
++static bool bt_route_quiet;
++
+ static int
+ bt_uart_tx(const uint8_t *pkt, unsigned len, const char *what)
+ {
+@@ -1334,7 +1339,9 @@ bt_uart_tx(const uint8_t *pkt, unsigned len, const char *what)
+ 		return ETIMEDOUT;
+ 	}
+ 	bt_wr(BT_W_SE, SE_M_IRQ_CLR, M_CMD_DONE);
+-	printf("PANDORA BT: %s sent (%u bytes), tx io %#x\n", what, len, bt_rd(BT_W_UART, 0x2004u));
++	if (!bt_route_quiet) {
++		printf("PANDORA BT: %s sent (%u bytes), tx io %#x\n", what, len, bt_rd(BT_W_UART, 0x2004u));
++	}
+ 	return 0;
+ }
+ 
+@@ -5592,14 +5599,21 @@ bt_peri_hci_stage(const uint8_t *fw, unsigned size, const char *what,
+ 	unsigned nseg = (size + BT_FW_SEG_MAX - 1u) / BT_FW_SEG_MAX;
+ 	unsigned last = size % BT_FW_SEG_MAX;
+ 	int err;
++	/* 0634: in the route arm this stage runs inside the 0x19 -> B <=5 ms
++	 * budget.  The header print and its pandora_log_sync (an HFS log flush)
++	 * would sit between the marker and the first frame, so they are deferred
++	 * past the first frame.  Non-route stages keep the original order. */
++	bool route_open = bt_map_b_route_armed;
+ 
+ 	if (last == 0u) {
+ 		last = BT_FW_SEG_MAX;
+ 	}
+-	printf("PANDORA BT: %s: HCI 0xfc00 stage, %u bytes -> %u frames (last %u), %s\n",
+-	    what, size, nseg, last,
+-	    per_frame_cc ? "one Command Complete per frame" : "wire speed, bulk answer");
+-	pandora_log_sync();
++	if (!route_open) {
++		printf("PANDORA BT: %s: HCI 0xfc00 stage, %u bytes -> %u frames (last %u), %s\n",
++		    what, size, nseg, last,
++		    per_frame_cc ? "one Command Complete per frame" : "wire speed, bulk answer");
++		pandora_log_sync();
++	}
+ 	bt_tx_long_quiet = true;
+ 	bt_tx_long_frames = 0;
+ 	bt_tx_long_bytes = 0;
+@@ -5631,6 +5645,10 @@ bt_peri_hci_stage(const uint8_t *fw, unsigned size, const char *what,
+ 			    bt_map_b_route_0x19_ms);
+ 			bt_map_b_route_armed = false;
+ 			bt_map_b_route_done = true;
++			if (route_open) {
++				printf("PANDORA BT: %s: route quiet: stage header deferred past the first frame (%u bytes -> %u frames)\n",
++				    what, size, nseg);
++			}
+ 		}
+ 		sent += len;
+ 		seg++;
+@@ -6482,8 +6500,10 @@ bt_peri_map_a_tail_gate(unsigned frames, const char *what)
+ 			}
+ 		}
+ 		bt_map_b_route_settle_ms = d;
++		bt_route_quiet = true;
+ 		err = bt_uart_tx(begin, sizeof(begin),
+ 		    "PERI TME-L map B begin 0x19");
++		bt_route_quiet = false;
+ 		if (err) {
+ 			printf("PANDORA BT: %s: route: 0x19 begin marker TX failed (error %d); map B withheld\n",
+ 			    what, err);

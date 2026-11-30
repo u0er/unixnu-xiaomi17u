@@ -1,0 +1,15 @@
+diff --git a/bsd/dev/pandora_dpu.c b/bsd/dev/pandora_dpu.c
+index 75e043b..d60a07f 100644
+--- a/bsd/dev/pandora_dpu.c
++++ b/bsd/dev/pandora_dpu.c
+@@ -626,9 +626,9 @@
+ 	 * bootloader's values. */
+ 	sc.fmt = 0x000236ffu;
+ 	sc.pat = 0x03010002u;
+ 	{
+-		int on = 1;
++		int on = 0;              /* 0648a: default OFF; a missing boot-arg must not write the R/G swap */
+ 		(void)PE_parse_boot_argn("pandora_scanout_fmt", &on, sizeof(on));
+ 		(void)PE_parse_boot_argn("pandora_fmt", &sc.fmt, sizeof(sc.fmt));
+ 		(void)PE_parse_boot_argn("pandora_up", &sc.pat, sizeof(sc.pat));
+ 		if (!on || sc.fmt == 0) {

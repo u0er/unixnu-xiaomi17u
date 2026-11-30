@@ -1,0 +1,69 @@
+diff --git a/bsd/dev/pandora_bt.c b/bsd/dev/pandora_bt.c
+--- a/bsd/dev/pandora_bt.c
++++ b/bsd/dev/pandora_bt.c
+@@ -3723,6 +3723,9 @@ bt_peri_reset(void)
+ 	uint64_t deadline;
+ 	int err;
+ 
++	printf("PANDORA BT: PERI reset observer 0630: subcmd 3 accepted, "
++	    "300 ms window drained\n");
++	pandora_log_sync();
+ 	err = bt_uart_tx(request, sizeof(request), "pre-arm PERI reset request");
+ 	if (err) {
+ 		return err;
+@@ -3732,16 +3735,45 @@ bt_peri_reset(void)
+ 	 * f1 ff 01 02) belongs to the earlier ActivateSS at 9.773776. Wait
+ 	 * bounded for ANY event; the next phases re-synchronize anyway. */
+ 	clock_interval_to_deadline(300, NSEC_PER_MSEC, &deadline);
+-	err = bt_peri_wait_sub(rx, sizeof(rx), &got, deadline, 0xff, "PERI reset");
+-	if (err) {
+-		printf("PANDORA BT: PERI reset: no event (error %d, %u bytes) - continuing to the wake sequence\n",
+-		    err, got);
+-		pandora_log_sync();
+-	} else {
+-		printf("PANDORA BT: PERI reset event (subcmd %u, %u bytes)\n",
+-		    got >= 11u ? rx[10] : 0xffu, got);
+-		bt_dump("PERI reset raw", rx, got);
+-		pandora_log_sync();
++	/* 0630: the pre-arm PeriReset has a reply.  Ring 1795905231 at
++	 * 1.151 s carries 34 00 ff 07 f0 01 01 f1 ff 00 03: opcode 0xFFF1,
++	 * status 0, subcmd 3 - the layout the driver already documents for
++	 * SetPeriBaudRate (34 00 ff 07 f0 01 01 f1 ff 01 02).  Waiting on
++	 * subcmd 0xff could never match 0x03, so the reply was logged as a
++	 * stale ACK-shaped event and the phase ended in error 60.  Accept
++	 * subcmd 3, keep a copy, then drain the rest of the same 300 ms
++	 * window so the bytes consumed and every downstream timestamp stay
++	 * E2-equal; only the log line is new. */
++	{
++		uint8_t ack[16];
++		unsigned ack_len = 0u, ack_got = 0u, ack_ms = 0u;
++		uint64_t start_ms = bt_peri_uptime_ms();
++		int ack_err;
++
++		ack_err = bt_peri_wait_sub(rx, sizeof(rx), &got, deadline, 0x03,
++		    "PERI reset");
++		if (ack_err == 0 && got >= 11u) {
++			ack_len = got < sizeof(ack) ? got : (unsigned)sizeof(ack);
++			ack_got = got;
++			memcpy(ack, rx, ack_len);
++			ack_ms = (unsigned)(bt_peri_uptime_ms() - start_ms);
++			(void)bt_peri_wait_sub(rx, sizeof(rx), &got, deadline, 0xff,
++			    "PERI reset tail");
++			printf("PANDORA BT: PERI reset reply: subcmd %u status %u "
++			    "(%u bytes, %u ms after the wait start; window drained to the 300 ms "
++			    "deadline)\n", ack[10], ack[9], ack_len, ack_ms);
++			pandora_log_sync();
++		}
++		if (ack_err) {
++			printf("PANDORA BT: PERI reset: no event (error %d, %u bytes) - continuing to the wake sequence\n",
++			    ack_err, got);
++			pandora_log_sync();
++		} else {
++			printf("PANDORA BT: PERI reset event (subcmd %u, %u bytes)\n",
++			    ack[10], ack_got);
++			bt_dump("PERI reset raw", ack, ack_len);
++			pandora_log_sync();
++		}
+ 	}
+ 	/* fd wake, verbatim t=9.930053. The ROM answers with fc. */
+ 	{

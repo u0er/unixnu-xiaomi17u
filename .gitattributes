@@ -1,0 +1,12 @@
+# Byte-identity pins for the 64-patch chain snapshot. Without -text, a commit
+# made with core.autocrlf=true stores CHAIN.json with LF, and a macOS checkout
+# yields a different sha256 than the pinned fb5c6122... (preflight P7 and
+# spine_gate chain_sha256 both compare raw bytes).
+xnu/patches/*.patch -text
+xnu/patches/CHAIN.json -text
+xnu/patches/SPINE.json -text
+xnu/patches/*.sh text eol=lf
+xnu/patches/*.py text eol=lf
+ci/*.py text eol=lf
+ci/*.sh text eol=lf
+.github/workflows/*.yml text eol=lf

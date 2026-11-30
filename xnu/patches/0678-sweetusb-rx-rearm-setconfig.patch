@@ -1,0 +1,152 @@
+diff --git a/bsd/dev/sweet_usb.c b/bsd/dev/sweet_usb.c
+index fd5955b..d69a28e 100644
+--- a/bsd/dev/sweet_usb.c
++++ b/bsd/dev/sweet_usb.c
+@@ -156,6 +156,9 @@ sweet_usb_probe(void)
+ #define DEPCMD_SETTRANSFRESOURCE 2
+ #define DEPCMD_SETSTALL         4
+ #define DEPCMD_STARTTRANSFER    6
++#define DEPCMD_ENDTRANSFER      8
++#define DEPCMD_HIPRI_FORCERM    (1u << 11)
++#define DEPCMD_PARAM(x)         ((uint32_t)(x) << 16)
+ #define DEPCMD_DEPSTARTCFG      9
+ #define DEPCMD_CMDACT           (1u << 10)
+ 
+@@ -232,6 +235,8 @@ static struct {
+ 	 */
+ 	bool        ncm_notify_pending;
+ 	uint32_t    rx_req;         /* bytes the armed RX TRB asked for */
++	bool        rx_busy;        /* an ep2 RX TRB is with the controller */
++	uint32_t    rx_rsc;         /* resource index from STARTTRANSFER */
+ 	/* network */
+ 	ifnet_t     ifp;
+ 	lck_mtx_t  *lock;           /* TX ring and TX endpoint */
+@@ -293,6 +298,8 @@ ud_sleep_ms(unsigned ms)
+ 	thread_block(THREAD_CONTINUE_NULL);
+ }
+ 
++static uint32_t ud_cmd_result;      /* result of the last successful command */
++
+ static int
+ ud_epcmd(unsigned ep, uint32_t cmd, uint32_t p0, uint32_t p1, uint32_t p2)
+ {
+@@ -308,6 +315,7 @@ ud_epcmd(unsigned ep, uint32_t cmd, uint32_t p0, uint32_t p1, uint32_t p2)
+ 				printf("SWEET USB: ep%u cmd 0x%x status %u\n", ep, cmd & 0xf, status);
+ 				return -1;
+ 			}
++			ud_cmd_result = v;
+ 			return 0;
+ 		}
+ 		delay(1);
+@@ -332,7 +340,14 @@ ud_start_trb(unsigned ep, uint32_t trb, uint32_t buf, uint32_t len, uint32_t ctl
+ 		ud_sync(buf, len);
+ 	}
+ 	uint64_t tpa = ud.dma_pa + trb;
+-	ud_epcmd(ep, DEPCMD_STARTTRANSFER, (uint32_t)(tpa >> 32), (uint32_t)tpa, 0);
++	int rc = ud_epcmd(ep, DEPCMD_STARTTRANSFER,
++	    (uint32_t)(tpa >> 32), (uint32_t)tpa, 0);
++	if (ep == EP_RX) {
++		ud.rx_busy = rc == 0;
++		if (rc == 0) {
++			ud.rx_rsc = (ud_cmd_result >> 16) & 0x7f;
++		}
++	}
+ }
+ 
+ static void
+@@ -670,6 +685,7 @@ ud_string(unsigned idx, uint8_t *out)
+ }
+ 
+ static void ud_rx_arm(void);
++static void ud_rx_rearm(const char *why);
+ static void ud_ncm_rx_arm(void);
+ static void ud_tx_kick_locked(void);
+ static void ud_apple_tx_kick(void);
+@@ -1189,7 +1205,19 @@ ud_setup(void)
+ 		printf("SWEET USB: address %u\n", value & 0x7f);
+ 	} else if (req == 9) {          /* SET_CONFIGURATION */
+ 		if (value == 1) {
+-			ud_configure();
++			if (ud.configured) {
++				/*
++				 * Second select of the same configuration:
++				 * ud_configure() is idempotent and returned early
++				 * here, leaving ep2 with whatever TRB it had before.
++				 * usbmuxd sends a raw SET_CONFIGURATION(1) and then
++				 * libusb_set_configuration(1); lane46 D4 shows the
++				 * second one at 3.752 s with no `rx arm`.
++				 */
++				ud_rx_rearm("set_configuration");
++			} else {
++				ud_configure();
++			}
+ 		} else {
+ 			/* The host dropped the configuration, so every interface is
+ 			 * back at alt 0 and the NCM link is down even though the
+@@ -1279,9 +1307,57 @@ ud_rx_arm(void)
+ 	ud_start_trb(EP_RX, UD_TRB_RX, UD_RX, ud.rx_req, TRBCTL_NORMAL);
+ }
+ 
++/*
++ * End the ep2 RX transfer that is still with the controller.  DWC3 keeps
++ * the transfer resource busy until ENDTRANSFER (HIPRI_FORCERM) completes,
++ * so a second STARTTRANSFER without this step is rejected as "Endpoint
++ * Busy" and the TRB is never replaced.
++ */
++static bool
++ud_rx_end(const char *why)
++{
++	if (!ud.rx_busy) {
++		return true;
++	}
++	if (ud_epcmd(EP_RX, DEPCMD_ENDTRANSFER | DEPCMD_HIPRI_FORCERM,
++	    DEPCMD_PARAM(ud.rx_rsc), 0, 0)) {
++		printf("SWEET USB: rx end failed (%s, rsc %u)\n", why, ud.rx_rsc);
++		return false;
++	}
++	ud.rx_busy = false;
++	printf("SWEET USB: rx end (%s, rsc %u)\n", why, ud.rx_rsc);
++	return true;
++}
++
++/*
++ * SET_CONFIGURATION is a control-plane barrier: after it the host expects a
++ * clean ep2 pipe.  ud_configure() returns early once the endpoints exist, so
++ * the second SET_CONFIGURATION(1) of an enumeration used to leave the old TRB
++ * in place (lane46 D4: `configured (1)` at 3.752 s with no `rx arm`, then the
++ * 45 B reply at 24 s was never read).  Ending and re-arming here makes every
++ * SET_CONFIGURATION(1) produce a fresh, armed RX TRB.
++ */
++static void
++ud_rx_rearm(const char *why)
++{
++	if (!ud_has_mux()) {
++		return;
++	}
++	if (!ud_rx_end(why)) {
++		return;
++	}
++	printf("SWEET USB: rx rearm (%s)\n", why);
++	ud_rx_arm();
++}
++
+ static void
+ ud_rx_done(void)
+ {
++	if (!ud.rx_busy) {
++		printf("SWEET USB: rx completion with no armed TRB ignored\n");
++		return;
++	}
++	ud.rx_busy = false;
+ 	volatile uint32_t *t = (volatile uint32_t *)(ud.dma + UD_TRB_RX);
+ 	ud_sync(UD_TRB_RX, 16);
+ 	uint32_t len = ud.rx_req - (t[2] & 0xffffff);
+@@ -1910,6 +1986,8 @@ ud_event(uint32_t ev)
+ 			ud.tx_busy = false;
+ 			ud.ncm_tx_busy = false;
+ 			ud.rx_req = 0;
++			ud.rx_busy = false;
++			ud.rx_rsc = 0;
+ 			ud.state = EP0_SETUP;
+ 			ud.ncm_notify_pending = false;
+ 			ud_ncm_sequence = 0;
