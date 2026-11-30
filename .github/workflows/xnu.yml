@@ -92,6 +92,8 @@ jobs:
       - name: Build
         working-directory: dxb
         env:
+          # force MakeInc.def down the non-host branch; otherwise PANDORA is filtered out
+          RC_ProjectName: xnu
           # keep going after errors so one run reports every compile failure
           MAKEFLAGS: ${{ inputs.keep_going == 'false' && '' || '-k' }}
         shell: bash
