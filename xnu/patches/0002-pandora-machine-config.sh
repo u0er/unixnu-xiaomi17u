@@ -47,7 +47,7 @@ def add_token(match):
 
 text = re.sub(r'(?m)^(SUPPORTED_ARM64_MACHINE_CONFIGS = )(.*)$', add_token, text)
 
-flags = ('MACHINE_FLAGS_ARM64_PANDORA = -DARM64_BOARD_CONFIG_SWEET -DFUXI=1 '
+flags = ('MACHINE_FLAGS_ARM64_PANDORA = -DARM64_BOARD_CONFIG_SWEET -DSWEET=1 -DFUXI=1 '
          '-DPANDORA=1 -march=armv8.2-a+crypto')
 if 'MACHINE_FLAGS_ARM64_PANDORA' not in text:
     block = ('# Xiaomi 17 Pro (pandora, SM8850): SWEET/Fuxi providers, 4 KiB pages.\n'
