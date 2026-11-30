@@ -9,7 +9,7 @@ from pathlib import Path
 p = Path('config/Makefile')
 s = p.read_text()
 marker = '# PANDORA: stock export lists predate the non-Apple PPL surface'
-block = '''\nifeq ($(filter PANDORA,$(CURRENT_MACHINE_CONFIG)),)\n# PANDORA: stock export lists predate the non-Apple PPL surface\ncheck_all_exports:\n\t@true\nbuild_symbol_sets:\n\t@true\nbuild_symbol_set_plists:\n\t@true\nendif\n'''
+block = '''\nifneq ($(filter PANDORA,$(CURRENT_MACHINE_CONFIG)),)\n# PANDORA: stock export lists predate the non-Apple PPL surface\ncheck_all_exports:\n\t@true\nbuild_symbol_sets:\n\t@true\nbuild_symbol_set_plists:\n\t@true\nendif\n'''
 if marker not in s:
     p.write_text(s + block)
 PY
