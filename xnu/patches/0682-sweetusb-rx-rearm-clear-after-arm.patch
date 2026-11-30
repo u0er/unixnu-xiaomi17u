@@ -1,0 +1,43 @@
+diff --git a/bsd/dev/sweet_usb.c b/bsd/dev/sweet_usb.c
+index 99a9af1..df23562 100644
+--- a/bsd/dev/sweet_usb.c
++++ b/bsd/dev/sweet_usb.c
+@@ -1350,8 +1350,15 @@ ud_rx_end(const char *why)
+  * function while the first ENDTRANSFER was still pending, printed "pending"
+  * and returned; the completion never arrived and ep2 stayed disarmed for the
+  * rest of the boot (the 45 B reply at 20.485 s was never read).  A later
+- * barrier is authoritative: when the pending state has no live TRB, drop the
+- * stale wait and force a fresh arm instead of stalling forever.
++ * barrier is authoritative: when the pending state has no live TRB, force a
++ * fresh arm instead of stalling forever.
++ *
++ * lane68 D4: that force arm ran at 3.662 s, one millisecond after the second
++ * SET_CONFIGURATION, while the old TRB still owned the transfer resource.
++ * STARTTRANSFER was rejected (status 1), but the branch had already dropped
++ * the pending state, so the failure left ep2 disarmed for the rest of the
++ * boot.  The pending wait is now retired only once the fresh TRB is really
++ * queued: a failed arm keeps it, and the next completion or barrier retries.
+  */
+ static void
+ ud_rx_rearm(const char *why)
+@@ -1362,9 +1369,18 @@ ud_rx_rearm(const char *why)
+ 	if (ud.rx_rearm_pending) {
+ 		if (!ud.rx_busy) {
+ 			printf("SWEET USB: rx rearm pending (%s), force arm\n", why);
+-			ud.rx_rearm_pending = false;
+-			ud.rx_rearm_why = NULL;
++			/*
++			 * ud_rx_arm() sets rx_busy only when STARTTRANSFER was
++			 * accepted, so the pending wait survives a rejected arm.
++			 * lane68: status 1 here used to clear the wait first, and
++			 * nothing retried for the rest of the boot.
++			 */
++			ud.rx_rearm_why = why;
+ 			ud_rx_arm();
++			if (ud.rx_busy) {
++				ud.rx_rearm_pending = false;
++				ud.rx_rearm_why = NULL;
++			}
+ 			return;
+ 		}
+ 		printf("SWEET USB: rx rearm pending (%s), wait for completion\n", why);

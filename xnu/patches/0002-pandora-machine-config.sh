@@ -61,6 +61,24 @@ if 'MACHINE_FLAGS_ARM64_PANDORA' not in text:
 text = text.replace(
     'ifeq ($(filter SWEET FUXI,$(CURRENT_MACHINE_CONFIG)),)',
     'ifeq ($(filter SWEET FUXI PANDORA,$(CURRENT_MACHINE_CONFIG)),)')
+
+# PANDORA has no Apple PAC unit. The stock fallback (no EmbeddedDeviceMap)
+# unconditionally rewrites arm64 -> arm64e, so the kernel built arm64e while
+# HAS_APPLE_PAC stayed 0 (CPU_HAS_APPLE_PAC requires an Apple CPU). That mixed
+# state produced the v18 status.c/pmap cluster (jop_pid, pmap_sign_user_ptr,
+# duplicate reserved10). Keep these configs on plain arm64.
+stock_arm64e = ('ifneq ($(filter arm64,$(ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG)),)\n'
+                'export ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG := arm64e\n'
+                'endif')
+guarded_arm64e = ('ifneq ($(filter arm64,$(ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG)),)\n'
+                  'ifeq ($(filter SWEET FUXI PANDORA,$(CURRENT_MACHINE_CONFIG)),)\n'
+                  'export ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG := arm64e\n'
+                  'endif\n'
+                  'endif')
+if 'ifeq ($(filter SWEET FUXI PANDORA,$(CURRENT_MACHINE_CONFIG)),)\nexport ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG := arm64e' not in text:
+    if stock_arm64e not in text:
+        raise SystemExit('0002: MakeInc.def arm64e fallback block not found')
+    text = text.replace(stock_arm64e, guarded_arm64e, 1)
 write(path, text)
 
 # --- 2. provider templates must build for PANDORA too ----------------------
@@ -111,6 +129,40 @@ if '#elif defined (SWEET)' not in text:
         raise SystemExit('0002: proc_reg.h has no VMAPPLE selector to anchor SWEET')
     write(path, text.replace(anchor, branch + anchor, 1))
 
+# --- 3b. pmap.h: stock has two `reserved10` when PAC and Rosetta are both off -
+# The first padding is under !CONFIG_ROSETTA, the second under !HAS_APPLE_PAC.
+# PANDORA has neither, so both compile and the struct fails with
+#   pmap.h:445: error: duplicate member 'reserved10'   (174x in v18).
+# Rename only the second padding; layout is unchanged (both are bool).
+path = Path('osfmk/arm/pmap/pmap.h')
+text = read(path)
+if 'bool reserved10b;' not in text:
+    anchor = ('#if HAS_APPLE_PAC\n'
+              '\tbool disable_jop;\n'
+              '#else\n'
+              '\tbool reserved10;\n'
+              '#endif /* HAS_APPLE_PAC */')
+    if text.count(anchor) != 1:
+        raise SystemExit('0002: pmap.h PAC/reserved10 block not unique')
+    text = text.replace(anchor, anchor.replace('\tbool reserved10;',
+                                               '\tbool reserved10b; /* padding; the other reserved10 is !CONFIG_ROSETTA */'), 1)
+    write(path, text)
+
+# --- 3c. uio_internal.h: char typedef cannot carry 8-byte alignment ---------
+# `typedef char __attribute__((aligned(8))) uio_stackbuf_t` makes an array
+# element of size 1 with alignment 8; clang 16 rejects every
+# `uio_stackbuf_t buf[UIO_SIZEOF(n)]` (36 errors in v18). Modern xnu declares
+# stack buffers as uint64_t arrays; a uint64_t typedef gives both the size
+# multiple and the alignment, and callers already pass sizeof(buf) as capacity.
+path = Path('bsd/sys/uio_internal.h')
+text = read(path)
+bad_typedef = 'typedef char __attribute__((aligned(_Alignof(union iovecs)))) uio_stackbuf_t;'
+if bad_typedef in text:
+    text = text.replace(bad_typedef, 'typedef uint64_t uio_stackbuf_t; /* size multiple/alignment 8; UIO_SIZEOF is bytes */', 1)
+    write(path, text)
+elif 'typedef uint64_t uio_stackbuf_t;' not in text:
+    raise SystemExit('0002: uio_stackbuf_t typedef shape not recognised')
+
 # --- 4. MASTER config (the seed copy is authoritative) ---------------------
 master = Path('config/MASTER.arm64.pandora')
 if not master.exists():
@@ -132,4 +184,8 @@ grep -q '__ARM64_PMAP_SUBPAGE_L1__' pexpert/pexpert/arm64/SWEET.h
 test -f config/MASTER.arm64.pandora
 ! grep -q 'Unsupported CURRENT_MACHINE_CONFIG' makedefs/MakeInc.kernel
 [ "$(grep -c '^#elif defined (SWEET)' osfmk/arm64/proc_reg.h)" -eq 1 ]
+grep -qF 'ifeq ($(filter SWEET FUXI PANDORA,$(CURRENT_MACHINE_CONFIG)),)' makedefs/MakeInc.def
+[ "$(grep -c 'bool reserved10b;' osfmk/arm/pmap/pmap.h)" -eq 1 ]
+[ "$(grep -c 'bool reserved10;' osfmk/arm/pmap/pmap.h)" -eq 1 ]
+grep -q 'typedef uint64_t uio_stackbuf_t;' bsd/sys/uio_internal.h
 echo "0002: PANDORA machine config complete"
