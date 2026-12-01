@@ -104,7 +104,7 @@ stage_pin() {
 }
 stage_pin 0019-stage-libpthread.sh 76db7a8c6db0fb4ce2dd70be21c2738749a60702951eb4542652389a693707c1 optional
 stage_pin 0020-stage-bearssl.sh    7cb12c6b2e927289be24a0cc8a4da71072500e8138a0c47d862b0f6571c0f37f optional
-stage_pin 0026-stage-hfs.sh        40e0504ad4097be017f1c60efe99ea263a498f8c0ca2f8914b2e093d85710a5b required
+stage_pin 0026-stage-hfs.sh        0ae29b70d36c9e993bb834db6e3e528a33fe4c195d57f575997dd567563a8aa4 required
 
 # ---- P4c full script pin set (LANE_PATCH30) ----
 # P1..P7 and P4b only ever saw *.patch plus three staging scripts. 0002-0007 carry
@@ -120,7 +120,7 @@ SCRIPT_PIN_ROOT='xnu/patches'
 SCRIPT_RW_MATCH='[[ "${MACHINE_CONFIG:-}" == SWEET ]]'
 SCRIPT_RW_REPLACE='[[ "${MACHINE_CONFIG:-}" =~ ^(SWEET|FUXI|PANDORA)$ ]]'
 SCRIPT_PIN_TABLE='
-0001-inject-pandora.sh|704|332d8464f146d5786a97522a195527f5cd0505e8b9a2cc33a1dae08c714e6739|332d8464f146d5786a97522a195527f5cd0505e8b9a2cc33a1dae08c714e6739|0|optional
+0001-inject-pandora.sh|704|332d8464f146d5786a97522a195527f5cd0505e8b9a2cc33a1dae08c714e6739|332d8464f146d5786a97522a195527f5cd0505e8b9a2cc33a1dae08c714e6739|0|required
 0002-pandora-machine-config.sh|8695|1315e977bebf710a22a58770b531b983bf685e848a0887e70295831d45e00777|1315e977bebf710a22a58770b531b983bf685e848a0887e70295831d45e00777|0|optional
 0003-v21fix.sh|2590|192e9866cfa921bb1615e7ab8f35f34f25b9085775e92765cf5fefd2753e5489|192e9866cfa921bb1615e7ab8f35f34f25b9085775e92765cf5fefd2753e5489|0|optional
 0004-v24fix.sh|1501|b71b7abd890375cfd6bbba733ecd50a4fcb88ccc5e256911536eb178a95d5f55|b71b7abd890375cfd6bbba733ecd50a4fcb88ccc5e256911536eb178a95d5f55|0|optional
@@ -131,7 +131,7 @@ SCRIPT_PIN_TABLE='
 0009-qmi-seed.sh|448|1c47ca4a69aae814ce4bb99e40edeefce336fd9f5918d6dd3de24938d7928e43|1c47ca4a69aae814ce4bb99e40edeefce336fd9f5918d6dd3de24938d7928e43|0|optional
 0019-stage-libpthread.sh|2891|76db7a8c6db0fb4ce2dd70be21c2738749a60702951eb4542652389a693707c1|2b9f8e75bf6734f49a71fbb5f4f7122dce2e8c736a90987bbdcdd68ba5c4e840|1|optional
 0020-stage-bearssl.sh|2083|7cb12c6b2e927289be24a0cc8a4da71072500e8138a0c47d862b0f6571c0f37f|91138c1a405045cec833e178b9bf40ea89a47f232712b7c8b5fc64f89e4dc3b0|1|optional
-0026-stage-hfs.sh|2131|0ae29b70d36c9e993bb834db6e3e528a33fe4c195d57f575997dd567563a8aa4|0ae29b70d36c9e993bb834db6e3e528a33fe4c195d57f575997dd567563a8aa4|0|required
+0026-stage-hfs.sh|2131|0ae29b70d36c9e993bb834db6e3e528a33fe4c195d57f575997dd567563a8aa4|f1bb8f345442e572cac91d27580589f350e41115b99e052c995ceda2d29008b7|1|required
 '
 # ---- END GENERATED: script pin set ----
 if [ -n "${SCRIPT_PIN_TABLE:-}" ]; then
@@ -309,8 +309,8 @@ fi
 # P4c pins the scripts; this pins the seed they verify (0008) and copy (0009).
 # path|bytes|sha256
 SEED_PIN_ROOT='xnu/patches/seed3'
-SEED_PIN_COUNT=32
-SEED_PIN_TOTAL_BYTES=1655477
+SEED_PIN_COUNT=34
+SEED_PIN_TOTAL_BYTES=1659859
 SEED_PIN_TABLE='
 xnu/bsd/conf/Makefile.template|28479|cdc3d88a9798f9d7627f0aa7120cd746e45adad3318b5ac93a83b5eef4de1c7c
 xnu/bsd/dev/pandora_amp_tas.c|27441|8dd4f75338064e86129e81ddff5ce96d4db6973c03807fc0dd4d43e6b480c3d2
@@ -327,6 +327,8 @@ xnu/bsd/dev/pandora_vidc.c|107195|47cc92fd2027531a43b28cba666b6d4b178e6d7e8998cb
 xnu/bsd/dev/pandora_wifi.c|73451|ba9c6a41b660c86624ca39749cce1f90ddc545edd50154a91f42461e331ecfda
 xnu/bsd/dev/sweet_ufs.c|83856|74e9dd340e50ca01a1820001e4a0dab3fe6afc53a8546ec24edb129c19347119
 xnu/bsd/dev/sweet_usb.c|34358|fc4eeb084c7c5289e1b4e0f8149b6e6950fef44c16f90a353de9634aa56c7b7b
+xnu/bsd/sweet_hfs/sweet_hfs_compat.h|844|4e37092d9dd41e4552372a20b0a43b2589de2b89128c8ea7fe50eca1c60e7a9f
+xnu/bsd/sweet_hfs/sweet_hfs_iokit.c|3538|f99118f332bb09c68046d32af9de749ce69d745345d965fa945aede653746c12
 xnu/config/MASTER.arm64.pandora|7483|bc4ee39164bba0eae1772bdfa3616535fac1f91357b1b2b6cbc77d98ad2712ff
 xnu/iokit/Kernel/arm/SweetFramebuffer.cpp|84443|12e25aeb6ab924ac367d029b6acacbb5c36a24441f85a1900251fee9e35881b7
 xnu/libkern/conf/Makefile.template|8327|eedc75113a85590b0bf8544fd872e2e7c385a1878bd1a12d82950fc896cc6868
