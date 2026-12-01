@@ -1,0 +1,51 @@
+diff --git a/iokit/Kernel/arm/SweetFramebuffer.cpp b/iokit/Kernel/arm/SweetFramebuffer.cpp
+index 3826d0f..d375bb9 100644
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+@@ -336,9 +336,9 @@ struct nezha_island_box {
+  * 0492 had added, so a rebuilt kernel silently lost the size override. This restores
+  * them and exposes the top edge as well:
+  *
+- *   nezha_island_w   width  in 375-point units (40..375, default 110)
+- *   nezha_island_h   height in 375-point units (10..375, default 32)
+- *   nezha_island_y   top edge in SURFACE PIXELS (0..height-4, default = old formula)
++ *   nezha_island_w   width  in 375-point units (40..375, default 80)
++ *   nezha_island_h   height in 375-point units (10..375, default 31)
++ *   nezha_island_y   top edge in SURFACE PIXELS (0..height-4, default 36)
+  *
+  * island7 passes w=81 h=37 y=33: 243x111 px at 441,33 on 1125x2436, i.e. an 81x37 pt
+  * pill 11 pt from the top -- the 18 Pro Max island (13.49 mm). The default remains the
+@@ -357,7 +357,7 @@ static uint32_t
+ nezha_island_logical_w(void)
+ {
+ 	static uint32_t value;
+-	if (value == 0) value = nezha_island_bootarg("nezha_island_w", 40, 375, 110);
++	if (value == 0) value = nezha_island_bootarg("nezha_island_w", 40, 375, 80);
+ 	return value;
+ }
+ 
+@@ -365,7 +365,7 @@ static uint32_t
+ nezha_island_logical_h(void)
+ {
+ 	static uint32_t value;
+-	if (value == 0) value = nezha_island_bootarg("nezha_island_h", 10, 375, 32);
++	if (value == 0) value = nezha_island_bootarg("nezha_island_h", 10, 375, 31);
+ 	return value;
+ }
+ 
+@@ -378,7 +378,7 @@ nezha_island_top_px(void)
+ 		value = (PE_parse_boot_argn("nezha_island_y", &parsed, sizeof(parsed)) &&
+ 		         parsed >= 0 && parsed <= 4096) ? parsed : -1;
+ 	}
+-	return value < 0 ? 0xffffffffu : (uint32_t)value;
++	return value < 0 ? 36u : (uint32_t)value;
+ }
+ 
+ static bool
+@@ -2851,4 +2851,4 @@ IOMobileFramebufferUserClient::externalMethod(uint32_t selector, IOExternalMetho
+ 	}
+ 	return ret;
+ }
+-#endif /* SWEET */
++#endif /* SWEET */
+\ No newline at end of file
