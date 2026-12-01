@@ -96,7 +96,7 @@ jobs:
           # force MakeInc.def down the non-host branch; otherwise PANDORA is filtered out
           RC_ProjectName: xnu
           # keep going after errors so one run reports every compile failure
-          MAKEFLAGS: -j1
+          MAKEFLAGS: ${{ inputs.keep_going == 'false' && '' || '-k' }}
         shell: bash
         run: bash build.sh 2>&1 | tee dxb-build.log
 
