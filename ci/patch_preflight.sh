@@ -309,8 +309,8 @@ fi
 # P4c pins the scripts; this pins the seed they verify (0008) and copy (0009).
 # path|bytes|sha256
 SEED_PIN_ROOT='xnu/patches/seed3'
-SEED_PIN_COUNT=32
-SEED_PIN_TOTAL_BYTES=1655477
+SEED_PIN_COUNT=34
+SEED_PIN_TOTAL_BYTES=1659859
 SEED_PIN_TABLE='
 xnu/bsd/conf/Makefile.template|28479|cdc3d88a9798f9d7627f0aa7120cd746e45adad3318b5ac93a83b5eef4de1c7c
 xnu/bsd/dev/pandora_amp_tas.c|27441|8dd4f75338064e86129e81ddff5ce96d4db6973c03807fc0dd4d43e6b480c3d2
@@ -327,6 +327,8 @@ xnu/bsd/dev/pandora_vidc.c|107195|47cc92fd2027531a43b28cba666b6d4b178e6d7e8998cb
 xnu/bsd/dev/pandora_wifi.c|73451|ba9c6a41b660c86624ca39749cce1f90ddc545edd50154a91f42461e331ecfda
 xnu/bsd/dev/sweet_ufs.c|83856|74e9dd340e50ca01a1820001e4a0dab3fe6afc53a8546ec24edb129c19347119
 xnu/bsd/dev/sweet_usb.c|34358|fc4eeb084c7c5289e1b4e0f8149b6e6950fef44c16f90a353de9634aa56c7b7b
+xnu/bsd/sweet_hfs/sweet_hfs_compat.h|844|4e37092d9dd41e4552372a20b0a43b2589de2b89128c8ea7fe50eca1c60e7a9f
+xnu/bsd/sweet_hfs/sweet_hfs_iokit.c|3538|f99118f332bb09c68046d32af9de749ce69d745345d965fa945aede653746c12
 xnu/config/MASTER.arm64.pandora|7483|bc4ee39164bba0eae1772bdfa3616535fac1f91357b1b2b6cbc77d98ad2712ff
 xnu/iokit/Kernel/arm/SweetFramebuffer.cpp|84443|12e25aeb6ab924ac367d029b6acacbb5c36a24441f85a1900251fee9e35881b7
 xnu/libkern/conf/Makefile.template|8327|eedc75113a85590b0bf8544fd872e2e7c385a1878bd1a12d82950fc896cc6868
