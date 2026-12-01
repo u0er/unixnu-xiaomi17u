@@ -221,6 +221,8 @@ void pandora_bt_init(void);
 /* HCI: packet type 0x01 command, opcode HCI_OP_RESET 0x0c03 (little endian). */
 #define HCI_RESET_LEN 4u
 static const uint8_t bt_hci_reset[HCI_RESET_LEN] = {0x01, 0x03, 0x0c, 0x00};
+static const uint8_t bt_hci_read_local_version[4] = {0x01, 0x01, 0x10, 0x00};
+static const uint8_t bt_hci_read_bd_addr[4] = {0x01, 0x09, 0x10, 0x00};
 
 /* TLMM: pull 0 none, 1 down, 3 up; drive in mA even (2, 4, ...); bit 9 output. */
 #define BT_PIN_DRIVE(ma) ((((ma) / 2) - 1) << 6)
@@ -1459,6 +1461,65 @@ bt_rx_exact(uint8_t *out, unsigned want, unsigned *got, uint64_t deadline)
 		}
 	}
 	return *got == want ? 0 : ETIMEDOUT;
+}
+
+/* Strict HCI Command Complete: one command, one event, exact plen and
+ * opcode. This is deliberately not the legacy bt_try_hci_reset() predicate;
+ * that one accepted a trailing byte and cannot be used as a firmware/HCI
+ * acceptance gate. */
+static int
+bt_hci_cmd(const uint8_t *pkt, unsigned len, const char *what, unsigned *status_out)
+{
+	uint8_t rx[96];
+	if (status_out) {
+		*status_out = 0xff;
+	}
+	if (bt_uart_tx(pkt, len, what)) {
+		return EIO;
+	}
+	unsigned got = bt_rx_poll(rx, sizeof(rx), 200);
+	if (!got) {
+		printf("PANDORA BT: %s no event within 200 ms\n", what);
+		return ETIMEDOUT;
+	}
+	if (got < 7 || rx[0] != 0x04 || rx[1] != 0x0e) {
+		printf("PANDORA BT: %s not a Command Complete (got=%u)\n", what, got);
+		return EIO;
+	}
+	unsigned plen = rx[2];
+	if (got < 3 + plen || plen < 4 || rx[3] < 1 ||
+	    rx[4] != pkt[0] || rx[5] != pkt[1]) {
+		printf("PANDORA BT: %s malformed complete (plen=%u got=%u)\n", what, plen, got);
+		return EIO;
+	}
+	unsigned status = rx[6];
+	if (status_out) {
+		*status_out = status;
+	}
+	printf("PANDORA BT: %s complete status=%u\n", what, status);
+	return status == 0 ? 0 : EIO;
+}
+
+static int
+bt_hci_probe(void)
+{
+	unsigned status = 0;
+	int err = bt_hci_cmd(bt_hci_reset, HCI_RESET_LEN, "HCI Reset", &status);
+	if (err) {
+		return err;
+	}
+	err = bt_hci_cmd(bt_hci_read_local_version, sizeof(bt_hci_read_local_version),
+	                 "HCI Read Local Version", &status);
+	if (err) {
+		return err;
+	}
+	err = bt_hci_cmd(bt_hci_read_bd_addr, sizeof(bt_hci_read_bd_addr),
+	                 "HCI Read BD_ADDR", &status);
+	if (err) {
+		return err;
+	}
+	printf("PANDORA BT: HCI probe PASS (reset/version/bd_addr)\n");
+	return 0;
 }
 
 /* Android PeriPatchDLManager::WakeUpSoC / ReadHciPeriEvent and the captured
@@ -5305,6 +5366,9 @@ bt_thread(void *arg, wait_result_t result)
 					err = bt_peri_download();
 					if (!err && bt_level >= 20) {
 						err = bt_peri_level20();
+						if (!err) {
+							err = bt_hci_probe();
+						}
 					}
 				}
 				bt_uart_dump();
