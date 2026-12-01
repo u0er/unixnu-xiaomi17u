@@ -1,0 +1,36 @@
+diff --git a/iokit/Kernel/arm/SweetFramebuffer.cpp b/iokit/Kernel/arm/SweetFramebuffer.cpp
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+@@ -1019,6 +1019,17 @@
+ 	PE_parse_boot_argn("sweetfb_native", &native, sizeof(native));
+ 	fLogicalW = fWidth;
+ 	fLogicalH = fHeight;
++	/* 0683: sweetfb_lw/sweetfb_lh override the presented logical size so the canvas
++	 * can match a forced device subtype (1179x2556 = 393x852 @3x, iPhone 14 Pro).
++	 * Without a matching screen size UIKit has no status-bar visual provider and
++	 * draws the red rdar://45025538 debug strip. Defaults keep the X panel. */
++	uint32_t logicalW = SWEET_FB_LOGICAL_W, logicalH = SWEET_FB_LOGICAL_H;
++	PE_parse_boot_argn("sweetfb_lw", &logicalW, sizeof(logicalW));
++	PE_parse_boot_argn("sweetfb_lh", &logicalH, sizeof(logicalH));
++	if (logicalW < 640 || logicalW > 2048 || logicalH < 640 || logicalH > 4096) {
++		logicalW = SWEET_FB_LOGICAL_W;
++		logicalH = SWEET_FB_LOGICAL_H;
++	}
+ #if defined(PANDORA)
+ 	/*
+ 	 * The Nezha panel (1200x2608) is larger than the iPhone X one. Presented at its
+@@ -1028,10 +1039,10 @@
+ 	 */
+ 	if (!native) {
+ #else
+-	if (!native && fWidth <= SWEET_FB_LOGICAL_W && fHeight <= SWEET_FB_LOGICAL_H) {
+-#endif
+-		fLogicalW = SWEET_FB_LOGICAL_W;
+-		fLogicalH = SWEET_FB_LOGICAL_H;
++	if (!native && fWidth <= logicalW && fHeight <= logicalH) {
++#endif
++		fLogicalW = logicalW;
++		fLogicalH = logicalH;
+ 	}
+ 	fOffX = (int32_t)(fLogicalW - fWidth) / 2;
+ 	fOffY = (int32_t)(fLogicalH - fHeight) / 2;
