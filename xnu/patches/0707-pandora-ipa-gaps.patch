@@ -1,0 +1,95 @@
+diff --git a/bsd/dev/pandora_mpss.c b/bsd/dev/pandora_mpss.c
+index 7f09d961..de112ddb 100644
+--- a/bsd/dev/pandora_mpss.c
++++ b/bsd/dev/pandora_mpss.c
+@@ -82,6 +82,8 @@
+ #define MP_ITEM_GL_DESC   478u
+ #define MP_ITEM_GL_TX     479u
+ #define MP_ITEM_GL_RX     480u
++#define MP_ITEM_IPA_FILTER 497u        /* SMEM_IPA_FILTER_TABLE: the modem writes its filter tables here */
++#define MP_IPA_FILTER_BYTES 0x19000u    /* dt ipa_smmu_ap: qcom,ipa-q6-smem-size (canoe; HakiOS's 0x9000 is redwood) */
+ #define MP_GL_FIFO        0x4000u
+ /*
+  * The channel that carries QRTR (dt qcom,modem_qrtr: qcom,glink-channels = "IPCRTR", and
+@@ -1277,6 +1277,9 @@
+ static bool
+ step_our_item(void)
+ {
++	uint32_t ipa = 3;
++	int ipa_entry = -1;
++	uint32_t ipa_item = MP_ITEM_IPA_FILTER, ipa_size = MP_IPA_FILTER_BYTES, ipa_got = 0;
+ 	/*
+ 	 * The same existence rule as the GLINK items: if the item is already there, use it.
+ 	 *
+@@ -1299,6 +1299,45 @@
+ 	}
+ 	qcom_smp2p_init_out(&mp_p2p, (volatile uint32_t *)out, 0, MP_PID);
+ 	mp_out_entry = qcom_smp2p_add_entry(&mp_p2p, "master-kernel");
++	/*
++	 * The modem's IPA driver waits for the "ipa" entry in our item: bit 0 "answer valid",
++	 * bit 1 "clock on" (dt qcom,smp2p-ipa-1-out; HakiOS 1724-1742).  Without it the modem can
++	 * wait before it offers any service, because it cannot tell whether the IPA is clocked.
++	 */
++	(void)PE_parse_boot_argn("pandora_mpss_ipa", &ipa, sizeof(ipa));
++	if (ipa != 0) {
++		ipa_entry = qcom_smp2p_add_entry(&mp_p2p, "ipa");
++		if (ipa_entry < 0) {
++			printf("PANDORA MPSS: the \"ipa\" SMP2P entry does not fit\n");
++		} else {
++			(void)qcom_smp2p_update(&mp_p2p, ipa_entry, 0x3, ipa);
++			printf("PANDORA MPSS: SMP2P entry \"ipa\" = %#x (valid %u, clock %u)\n", ipa, ipa & 1,
++			    (ipa >> 1) & 1);
++		}
++	}
++	/*
++	 * SMEM_IPA_FILTER_TABLE (497): Android's IPA driver allocates it in the AP<->modem SMEM
++	 * partition and the modem writes its filter tables there.  This port had no such item, so
++	 * the modem's IPA could come up without the region it writes rules into (HakiOS 1757-1773;
++	 * its 0x9000 is redwood, canoe's DT says 0x19000).
++	 *
++	 * Both outcomes are printed: a silent failure would make "no log line" mean either "not
++	 * executed" or "allocation failed", and the boot acceptance depends on telling them apart.
++	 */
++	if (!mp_option("pandora_mpss_ipa_item_off")) {
++		(void)PE_parse_boot_argn("pandora_mpss_ipa_item", &ipa_item, sizeof(ipa_item));
++		(void)PE_parse_boot_argn("pandora_mpss_ipa_item_size", &ipa_size, sizeof(ipa_size));
++		if (ipa_item != 0) {
++			if (mp_smem_alloc((uint16_t)ipa_item, ipa_size) == 0) {
++				(void)mp_smem_item((uint16_t)ipa_item, &ipa_got);
++				printf("PANDORA MPSS: IPA filter-table item %u, %u bytes%s\n", ipa_item, ipa_got,
++				    ipa_got < ipa_size ? " (smaller than asked: the modem may refuse it)" : "");
++			} else {
++				printf("PANDORA MPSS: IPA filter-table item %u not allocated; the modem's IPA has "
++				    "no filter-table region\n", ipa_item);
++			}
++		}
++	}
+ 	mp_wr(mp_ipcc, IPCC_RECV_ENABLE, (MP_CLIENT << 16) | MP_SIG_SMP2P);
+ 	mp_wr(mp_ipcc, IPCC_RECV_ENABLE, (MP_CLIENT << 16) | MP_SIG_GLINK);
+ 	mp_p2p_on = true;
+diff --git a/bsd/dev/pandora_rmtfs.c b/bsd/dev/pandora_rmtfs.c
+index 59b11cf..b97082da 100644
+--- a/bsd/dev/pandora_rmtfs.c
++++ b/bsd/dev/pandora_rmtfs.c
+@@ -698,11 +698,16 @@
+ 			pandora_our_servers[2].instance = 257;
+ 			pandora_our_servers[2].port = pandora_qrtr_port_number(pandora_servreg_port);
+ 		}
+-		if (pandora_ipa_qmi_start()) {
+-			pandora_our_servers[3].service = 0x31;          /* the IPA's host service (below) */
+-			pandora_our_servers[3].instance = 0x101;
+-			pandora_our_servers[3].port = pandora_qrtr_port_number(pandora_ipa_host_port);
+-		}
++	}
++	/*
++	 * The IPA's host service is not part of TFTP: it must be published even when the modem is
++	 * told not to use TQFTP, or the modem's IPA driver has nowhere to send INIT_DRIVER and the
++	 * data path never leaves the modem.  This used to sit inside the modem_no_tftp condition.
++	 */
++	if (pandora_ipa_qmi_start()) {
++		pandora_our_servers[3].service = 0x31;          /* the IPA's host service (below) */
++		pandora_our_servers[3].instance = 0x101;
++		pandora_our_servers[3].port = pandora_qrtr_port_number(pandora_ipa_host_port);
+ 	}
+ 	return true;
+ }

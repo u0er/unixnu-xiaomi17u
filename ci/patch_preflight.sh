@@ -120,7 +120,7 @@ SCRIPT_PIN_ROOT='xnu/patches'
 SCRIPT_RW_MATCH='[[ "${MACHINE_CONFIG:-}" == SWEET ]]'
 SCRIPT_RW_REPLACE='[[ "${MACHINE_CONFIG:-}" =~ ^(SWEET|FUXI|PANDORA)$ ]]'
 SCRIPT_PIN_TABLE='
-0001-inject-pandora.sh|704|332d8464f146d5786a97522a195527f5cd0505e8b9a2cc33a1dae08c714e6739|332d8464f146d5786a97522a195527f5cd0505e8b9a2cc33a1dae08c714e6739|0|required
+0001-inject-pandora.sh|1431|e9d4a4a15f3cbbb3808c14628991f69ebafa0cd0c6f6892a5500e3850accd1ad|e9d4a4a15f3cbbb3808c14628991f69ebafa0cd0c6f6892a5500e3850accd1ad|0|optional
 0002-pandora-machine-config.sh|8695|1315e977bebf710a22a58770b531b983bf685e848a0887e70295831d45e00777|1315e977bebf710a22a58770b531b983bf685e848a0887e70295831d45e00777|0|optional
 0003-v21fix.sh|2590|192e9866cfa921bb1615e7ab8f35f34f25b9085775e92765cf5fefd2753e5489|192e9866cfa921bb1615e7ab8f35f34f25b9085775e92765cf5fefd2753e5489|0|optional
 0004-v24fix.sh|1501|b71b7abd890375cfd6bbba733ecd50a4fcb88ccc5e256911536eb178a95d5f55|b71b7abd890375cfd6bbba733ecd50a4fcb88ccc5e256911536eb178a95d5f55|0|optional
@@ -343,9 +343,9 @@ xnu/osfmk/arm64/tunables/tunables.s|275|c43b86ebffc18080c336d6b0d99afccb7e942a5b
 xnu/osfmk/kern/kalloc.c|98415|9f8ff0a08afb58b20dfe30f781d289a123f483d3f15fb5a13ebd77ff61256cac
 xnu/osfmk/mach/arm/vm_param.h|13043|207a7240ab33c4cdd93e1539b08306e510575f61a3c5889411dd9ee5f00beabb
 xnu/osfmk/vm/vm_compressor_backing_store.c|70794|eba86f59716d05ec4912f84e24efae541a0050d7429b43fbab75e1a875517a36
-xnu/pexpert/pexpert/arm64/board_config.h|4521|31a7f1399776ccd58ba93a653ea080fe40ed9b161d869ec9e02a688dc754d455
 xnu/pexpert/pexpert/arm64/Makefile|1237|03465a5e61a07420f0d4631d25e1cd6626698200b6bc13a113aad7ae67907a6b
 xnu/pexpert/pexpert/arm64/SWEET.h|3584|dcfae3115e4e58e910649657f81b8550388f4ac3dd7e8e6c56344453517834d3
+xnu/pexpert/pexpert/arm64/board_config.h|4521|31a7f1399776ccd58ba93a653ea080fe40ed9b161d869ec9e02a688dc754d455
 '
 # ---- END GENERATED: seed pin set ----
 if [ -n "${SEED_PIN_TABLE:-}" ]; then
@@ -536,6 +536,21 @@ else
     fail "P4g seed root $SEED_TEXT_ROOT missing"
 fi
 # ---- END P4g ----
+
+# ---- P4h staged source modes (LANE_BT_CHAIN_FIX2) ----
+# `git apply` refuses a patch whose index line says 100644 when the file it is
+# about to patch is executable ("has type 100755, expected 100644"), and
+# dxb/build.sh turns that refusal into "Skipping patch" and keeps going. 0001
+# used to `chmod u+x` every file in the tree, so 12 BT patches were dropped
+# while the job stayed green (hci5: SPINE blocked=12). The mode is an input to
+# the chain, so it is gated here as well as repaired in 0001: a future seed edit
+# that brings back an executable bit fails before macOS minutes are spent.
+if [ -d "$ROOT/$SEED_TEXT_ROOT" ]; then
+    P4H_BAD=$(find "$ROOT/$SEED_TEXT_ROOT" -type f -perm -u+x | sed "s|$ROOT/||" | head -5)
+    [ -z "$P4H_BAD" ] \
+        && ok "P4h seed source modes are non-executable (100644)" \
+        || fail "P4h executable seed file(s): $(printf '%s' "$P4H_BAD" | tr '\n' ' ')"
+fi
 
 # ---- P5 retired numbers ----
 
