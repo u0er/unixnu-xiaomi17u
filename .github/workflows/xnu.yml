@@ -56,6 +56,7 @@ jobs:
           # 12.5-14.3 use the top-level patches dir; ours go next to blacktop's
           cp xnu/patches/*.patch dxb/patches/
           cp -a xnu/patches/seed3 dxb/patches/
+          cp xnu/patches/seed3-extra.tar.gz dxb/patches/
           # staging scripts are conditional inputs, not decorations: 0026-stage-hfs.sh
           # stages bsd/sweet_hfs, which 0577/0586 then patch by index. A repo without
           # it applies 61/64 and the chain gate fails, so assert it and copy whatever
