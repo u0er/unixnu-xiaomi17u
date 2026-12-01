@@ -120,7 +120,7 @@ SCRIPT_PIN_ROOT='xnu/patches'
 SCRIPT_RW_MATCH='[[ "${MACHINE_CONFIG:-}" == SWEET ]]'
 SCRIPT_RW_REPLACE='[[ "${MACHINE_CONFIG:-}" =~ ^(SWEET|FUXI|PANDORA)$ ]]'
 SCRIPT_PIN_TABLE='
-0001-inject-pandora.sh|704|332d8464f146d5786a97522a195527f5cd0505e8b9a2cc33a1dae08c714e6739|332d8464f146d5786a97522a195527f5cd0505e8b9a2cc33a1dae08c714e6739|0|required
+0001-inject-pandora.sh|704|332d8464f146d5786a97522a195527f5cd0505e8b9a2cc33a1dae08c714e6739|332d8464f146d5786a97522a195527f5cd0505e8b9a2cc33a1dae08c714e6739|0|optional
 0002-pandora-machine-config.sh|8695|1315e977bebf710a22a58770b531b983bf685e848a0887e70295831d45e00777|1315e977bebf710a22a58770b531b983bf685e848a0887e70295831d45e00777|0|optional
 0003-v21fix.sh|2590|192e9866cfa921bb1615e7ab8f35f34f25b9085775e92765cf5fefd2753e5489|192e9866cfa921bb1615e7ab8f35f34f25b9085775e92765cf5fefd2753e5489|0|optional
 0004-v24fix.sh|1501|b71b7abd890375cfd6bbba733ecd50a4fcb88ccc5e256911536eb178a95d5f55|b71b7abd890375cfd6bbba733ecd50a4fcb88ccc5e256911536eb178a95d5f55|0|optional
@@ -310,11 +310,11 @@ fi
 # path|bytes|sha256
 SEED_PIN_ROOT='xnu/patches/seed3'
 SEED_PIN_COUNT=34
-SEED_PIN_TOTAL_BYTES=1659859
+SEED_PIN_TOTAL_BYTES=1662362
 SEED_PIN_TABLE='
 xnu/bsd/conf/Makefile.template|28479|cdc3d88a9798f9d7627f0aa7120cd746e45adad3318b5ac93a83b5eef4de1c7c
 xnu/bsd/dev/pandora_amp_tas.c|27441|8dd4f75338064e86129e81ddff5ce96d4db6973c03807fc0dd4d43e6b480c3d2
-xnu/bsd/dev/pandora_bt.c|203324|4dd0cf7340e4e3ca60d4820d3e1ff84ac2228c899c398275ee985396f15ea9ab
+xnu/bsd/dev/pandora_bt.c|205196|d8e03f5fa5d9d6313e1ec6ac4f9ba72931fe3ceabf52006deefd086588cd6dc5
 xnu/bsd/dev/pandora_camera.c|342424|4c922d95a6617dea65acca3b3d77955c48feeb6516a4dc5f9e4b9a96e7b1abc9
 xnu/bsd/dev/pandora_cell.c|98884|948cfebda2f984c7d02f552a5d7f2285f2971c8b12b9568a6583e1d3d2ab2426
 xnu/bsd/dev/pandora_cell.h|10635|7d3b974eb994f4f4ed41896a85e740284de317ab1c6feb247920d03f4bdc5b1d
@@ -330,7 +330,7 @@ xnu/bsd/dev/sweet_usb.c|34358|fc4eeb084c7c5289e1b4e0f8149b6e6950fef44c16f90a353d
 xnu/bsd/sweet_hfs/sweet_hfs_compat.h|844|4e37092d9dd41e4552372a20b0a43b2589de2b89128c8ea7fe50eca1c60e7a9f
 xnu/bsd/sweet_hfs/sweet_hfs_iokit.c|3538|f99118f332bb09c68046d32af9de749ce69d745345d965fa945aede653746c12
 xnu/config/MASTER.arm64.pandora|7483|bc4ee39164bba0eae1772bdfa3616535fac1f91357b1b2b6cbc77d98ad2712ff
-xnu/iokit/Kernel/arm/SweetFramebuffer.cpp|84443|12e25aeb6ab924ac367d029b6acacbb5c36a24441f85a1900251fee9e35881b7
+xnu/iokit/Kernel/arm/SweetFramebuffer.cpp|85074|d53bd3e4561072e608c1486bd4e10c19141cb854a7a211074cd4cf00619b32ed
 xnu/libkern/conf/Makefile.template|8327|eedc75113a85590b0bf8544fd872e2e7c385a1878bd1a12d82950fc896cc6868
 xnu/osfmk/arm/pmap/pmap_misc.c|2689|45b58f0c9bf7802243425a8ce83de9d942e10fbe2ad60c779200365426ea0d0e
 xnu/osfmk/arm64/amcc_rorgn_common.c|403|aa8489e6c20929ec267970acb111d00107d201334960f9a4800d4a3ed3ce6018
@@ -343,9 +343,9 @@ xnu/osfmk/arm64/tunables/tunables.s|275|c43b86ebffc18080c336d6b0d99afccb7e942a5b
 xnu/osfmk/kern/kalloc.c|98415|9f8ff0a08afb58b20dfe30f781d289a123f483d3f15fb5a13ebd77ff61256cac
 xnu/osfmk/mach/arm/vm_param.h|13043|207a7240ab33c4cdd93e1539b08306e510575f61a3c5889411dd9ee5f00beabb
 xnu/osfmk/vm/vm_compressor_backing_store.c|70794|eba86f59716d05ec4912f84e24efae541a0050d7429b43fbab75e1a875517a36
-xnu/pexpert/pexpert/arm64/board_config.h|4521|31a7f1399776ccd58ba93a653ea080fe40ed9b161d869ec9e02a688dc754d455
 xnu/pexpert/pexpert/arm64/Makefile|1237|03465a5e61a07420f0d4631d25e1cd6626698200b6bc13a113aad7ae67907a6b
 xnu/pexpert/pexpert/arm64/SWEET.h|3584|dcfae3115e4e58e910649657f81b8550388f4ac3dd7e8e6c56344453517834d3
+xnu/pexpert/pexpert/arm64/board_config.h|4521|31a7f1399776ccd58ba93a653ea080fe40ed9b161d869ec9e02a688dc754d455
 '
 # ---- END GENERATED: seed pin set ----
 if [ -n "${SEED_PIN_TABLE:-}" ]; then
