@@ -55,7 +55,7 @@ jobs:
           git -C dxb checkout -q FETCH_HEAD
           # 12.5-14.3 use the top-level patches dir; ours go next to blacktop's
           cp xnu/patches/*.patch dxb/patches/
-          cp -a xnu/patches/seed dxb/patches/
+          cp -a xnu/patches/seed3 dxb/patches/
           # staging scripts are conditional inputs, not decorations: 0026-stage-hfs.sh
           # stages bsd/sweet_hfs, which 0577/0586 then patch by index. A repo without
           # it applies 61/64 and the chain gate fails, so assert it and copy whatever
@@ -95,7 +95,7 @@ jobs:
           # force MakeInc.def down the non-host branch; otherwise PANDORA is filtered out
           RC_ProjectName: xnu
           # keep going after errors so one run reports every compile failure
-          MAKEFLAGS: ${{ inputs.keep_going == 'false' && '' || '-k' }}
+          MAKEFLAGS: -j1
         shell: bash
         run: bash build.sh 2>&1 | tee dxb-build.log
 
