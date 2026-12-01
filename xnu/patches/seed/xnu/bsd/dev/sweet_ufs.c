@@ -2220,19 +2220,6 @@ pl_thread(__unused void *arg, __unused wait_result_t wr)
 		}
 		lck_mtx_unlock(&sweet_ufs_lock);
 	}
-	/*
-	 * 0599 (lane10 C0): take the first log slot here, not at the first 3 s tick, and print how
-	 * long the lock took.  A full-MPSS boot resets at ~34 s with the previous ring byte-identical;
-	 * this separates "the log thread never got the lock" from "the log path itself is dead".
-	 * It does not change the boot thread: this is the log thread's own first write attempt.
-	 */
-	uint64_t slot0 = mach_absolute_time();
-	lck_mtx_lock(&sweet_ufs_lock);
-	int first = pl_flush();
-	lck_mtx_unlock(&sweet_ufs_lock);
-	uint64_t slot_total = os_atomic_load(&sweet_log_total, relaxed);
-	printf("PANDORA LOG: MARK first slot %d wait %llu ms total %llu\n", first,
-	    pio_ms(mach_absolute_time() - slot0), slot_total);
 	nanoseconds_to_absolutetime((uint64_t)iostats * NSEC_PER_SEC, &io_every);
 	for (;;) {
 		(void)tsleep(&pl_chan, PZERO, "pandoralog", hz * (int)secs);
@@ -2497,7 +2484,6 @@ part_read(struct pandora_part *p, uint64_t off, void *dst, uint64_t len)
 	}
 	uint8_t *out = dst;
 	int error = 0;
-	uint64_t since_yield = 0;
 	lck_mtx_lock(&sweet_ufs_lock);
 	su.lun = p->lun;
 	while (len && !error) {
@@ -2514,23 +2500,6 @@ part_read(struct pandora_part *p, uint64_t off, void *dst, uint64_t len)
 		out += got;
 		off += got;
 		len -= got;
-		/*
-		 * 0601 (lane10): a 43 MB segment is read in one part_read() call, and the whole
-		 * call holds sweet_ufs_lock.  pl_thread's first flush waits on that lock, so the
-		 * ring stays empty until the reset.  Since since_yield is per call, a 1 MiB
-		 * threshold never fires when a fragmented FAT returns 16 KiB runs; yield from
-		 * the first 16 KiB cluster instead.  The waiter hands off, the log thread runs,
-		 * and the read resumes.  67 MiB costs at most 4.1 s of 1 ms delays.
-		 */
-		since_yield += got;
-		if (since_yield >= 16 * 1024) {
-			su.lun = 0;
-			lck_mtx_unlock(&sweet_ufs_lock);
-			delay(1000);
-			lck_mtx_lock(&sweet_ufs_lock);
-			su.lun = p->lun;
-			since_yield = 0;
-		}
 	}
 	su.lun = 0;
 	lck_mtx_unlock(&sweet_ufs_lock);

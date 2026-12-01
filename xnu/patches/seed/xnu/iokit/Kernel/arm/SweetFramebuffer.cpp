@@ -297,109 +297,34 @@ sweetfb_gpu_frames(void)
 	return on != 0;
 }
 
-/* LANE_ISLAND: UIKit frame {{132.5, 12.875}, {110, 32}} on the 375 pt logical
- * screen, radius 16. Both paths rasterize that one integer box, so a UIKit
- * aperture and this capsule cannot show a second black edge. */
-struct nezha_island_box {
-	uint32_t x0, y0, w, h, r;
-};
-
-static bool
-nezha_island_geometry(SweetSurface *s, struct nezha_island_box *b)
-{
-	if (!s->memory || s->pixelFormat != 0x42475241 || s->bytesPerElement != 4 ||
-	    s->elementWidth != 1 || s->elementHeight != 1 || s->width < 375 ||
-	    s->bytesPerRow < (uint64_t)s->width * 4 ||
-	    (uint64_t)s->offset + (uint64_t)s->bytesPerRow * s->height > s->memory->getLength()) {
-		return false;
-	}
-	b->w = s->width * 110 / 375;
-	b->h = s->width * 32 / 375;
-	b->x0 = (s->width - b->w) / 2;
-	b->y0 = s->width * 14 / 375 - (s->width * 2 + 600) / 1200;
-	b->r = b->h / 2;
-	return b->w >= 4 && b->h >= 4 && b->y0 + b->h <= s->height;
-}
-
-/* 4x4 subpixel coverage of one pixel against the capsule; integer only. */
-static uint32_t
-nezha_island_coverage(uint32_t x, uint32_t y, const struct nezha_island_box *b)
-{
-	const int64_t c1 = ((int64_t)b->x0 + b->r) * 16, c2 = ((int64_t)b->x0 + b->w - b->r) * 16;
-	const int64_t cy = ((int64_t)b->y0 * 2 + b->h) * 8;
-	const int64_t r2 = (int64_t)b->r * b->r * 256;
-	uint32_t cov = 0;
-
-	for (uint32_t i = 0; i < 4; i++) {
-		const int64_t sx = (int64_t)x * 16 + 4 * (int64_t)i + 2;
-		const int64_t dx = sx < c1 ? c1 - sx : (sx > c2 ? sx - c2 : 0);
-		for (uint32_t j = 0; j < 4; j++) {
-			const int64_t sy = (int64_t)y * 16 + 4 * (int64_t)j + 2;
-			const int64_t dy = sy - cy;
-			if (dx * dx + dy * dy <= r2) {
-				cov++;
-			}
-		}
-	}
-	return cov;
-}
-
 /* Static Pro Max style mask, after the GPU fence and before either display path.
  * Coordinates scale with the composed frame; no UI process or input handler. */
 static void
 nezha_draw_capsule(SweetSurface *s)
 {
-	struct nezha_island_box b;
-	if (!nezha_island_geometry(s, &b)) {
+	if (!s->memory || s->pixelFormat != 0x42475241 || s->bytesPerElement != 4 ||
+	    s->elementWidth != 1 || s->elementHeight != 1 || s->width < 375 ||
+	    s->bytesPerRow < (uint64_t)s->width * 4 ||
+	    (uint64_t)s->offset + (uint64_t)s->bytesPerRow * s->height > s->memory->getLength()) {
 		return;
 	}
+	const uint32_t w = s->width * 110 / 375, h = s->width * 32 / 375;
+	const uint32_t x0 = (s->width - w) / 2, y0 = s->width * 14 / 375 - (s->width * 2 + 600) / 1200;
 	uintptr_t pixels = s->kernelAddress();
-	if (!pixels) {
+	if (!pixels || y0 + h > s->height) {
 		return;
 	}
-	for (uint32_t y = 0; y < b.h; y++) {
-		const int64_t dy = 2 * (int64_t)y + 1 - b.h;
+	for (uint32_t y = 0; y < h; y++) {
+		const int64_t dy = 2 * (int64_t)y + 1 - h;
 		uint32_t inset = 0;
-		while ((2 * (int64_t)inset + 1 - b.h) * (2 * (int64_t)inset + 1 - b.h) + dy * dy > (int64_t)b.h * b.h) {
+		while ((2 * (int64_t)inset + 1 - h) * (2 * (int64_t)inset + 1 - h) + dy * dy > (int64_t)h * h) {
 			inset++;
 		}
-		uint32_t *row = (uint32_t *)(pixels + s->offset + (uint64_t)(b.y0 + y) * s->bytesPerRow);
-		for (uint32_t x = b.x0 + inset; x < b.x0 + b.w - inset; x++) {
+		uint32_t *row = (uint32_t *)(pixels + s->offset + (uint64_t)(y0 + y) * s->bytesPerRow);
+		for (uint32_t x = x0 + inset; x < x0 + w - inset; x++) {
 			row[x] = 0xff000000;
 		}
-		flush_dcache((vm_offset_t)(row + b.x0), b.w * 4, FALSE);
-	}
-}
-
-/* nezha_system_island=1: the UIKit-shaped capsule (radius 16, 4x4 AA edges). */
-static void
-nezha_draw_system_capsule(SweetSurface *s)
-{
-	struct nezha_island_box b;
-	if (!nezha_island_geometry(s, &b)) {
-		return;
-	}
-	uintptr_t pixels = s->kernelAddress();
-	if (!pixels) {
-		return;
-	}
-	static int logged;
-	if (!logged) {
-		logged = 1;
-		IOLog("NEZHA island: UIKit capsule %ux%u at %u,%u r=%u\n", b.w, b.h, b.x0, b.y0, b.r);
-	}
-	for (uint32_t y = 0; y < b.h; y++) {
-		uint32_t *row = (uint32_t *)(pixels + s->offset + (uint64_t)(b.y0 + y) * s->bytesPerRow);
-		for (uint32_t x = 0; x < b.w; x++) {
-			const uint32_t cov = nezha_island_coverage(b.x0 + x, b.y0 + y, &b);
-			if (cov == 0) {
-				continue;
-			}
-			uint32_t *p = row + b.x0 + x;
-			*p = cov == 16 ? 0xff000000u :
-			    (0xff000000u | (sweet_fb_scale(*p, (16 - cov) * 16) & 0x00ffffffu));
-		}
-		flush_dcache((vm_offset_t)(row + b.x0), b.w * 4, FALSE);
+		flush_dcache((vm_offset_t)(row + x0), w * 4, FALSE);
 	}
 }
 #endif
@@ -460,6 +385,7 @@ public:
 #if defined(PANDORA)
 	bool          fFill;                    /* sweetfb_fill=1: scale to the whole panel */
 	uint16_t      fFillX[2048];             /* panel x -> logical x */
+	uint32_t      fFillRow[2048];           /* cached source row for scaled copies */
 #endif
 	uintptr_t     fPixels;          /* kernel mapping of the panel memory */
 	IOMemoryMap  *fMap;
@@ -1125,7 +1051,7 @@ AppleCLCD::start(IOService *provider)
 	 */
 	int fill = 0;
 	PE_parse_boot_argn("sweetfb_fill", &fill, sizeof(fill));
-	fFill = fill != 0 && fLogicalW != fWidth && fWidth <= 2048;
+	fFill = fill != 0 && fLogicalW != fWidth && fWidth <= 2048 && fLogicalW <= 2048;
 	for (uint32_t x = 0; fFill && x < fWidth; x++) {
 		fFillX[x] = (uint16_t)((uint64_t)x * fLogicalW / fWidth);
 	}
@@ -1555,9 +1481,10 @@ AppleCLCD::scanPresent(const uint8_t *rec, uint32_t mask)
 	if (!fScanWanted || !fConsolePaused || fPowerOff || sweet_fb_dim < 256) {
 		return false;
 	}
-	/* 0574: fill mode goes to the pipes through the QSEED scaler as well; 0556
-	 * removed the alternation it saw, not the path. Only GPU-written frames. */
-	if (!sweetfb_gpu_frames()) {
+	/* 0556: with CPU composition into the panel (sweetfb_fill=1) the surface path
+	 * must not run as well: show(fill) and scanPanel() then alternate the scanout
+	 * between panel and surface on every frame, which is the visible flicker. */
+	if (fFill) {
 		return false;
 	}
 	if (!fScanOn) {
@@ -1642,7 +1569,11 @@ AppleCLCD::scanTick(void)
 		if (pandora_scanout_current(0)) {
 			sweet_scan_drop(&fScanShown);
 			sweet_scan_drop(&fScanQueued);
-			fScanToPanel = false;
+			/* 0556: keep the panel latch while fill-mode composition is in use;
+			 * clearing it made scanPanel() re-log and re-enter every frame. */
+			if (!fFill) {
+				fScanToPanel = false;
+			}
 #if defined(PANDORA)
 			pandora_shot_note(NULL);
 #endif
@@ -1756,11 +1687,7 @@ AppleCLCD::presentLoop(void)
 			}
 		}
 		last = mach_absolute_time();
-		/* 0574: while the pipes read a surface (queued or shown) they must not
-		 * be pulled back to the panel; only a CPU-copied frame retries it. */
-		if (fScanQueued == NULL && fScanShown == NULL) {
-			(void)scanPanel();  /* 0555: retry until the panel memory is scanned */
-		}
+		(void)scanPanel();      /* 0555: retry until the panel memory is scanned */
 		(void)scanSettle();
 		if (swapAbs) {
 			const uint64_t took = mach_absolute_time() - swapAbs;
@@ -1944,14 +1871,10 @@ AppleCLCD::present(const uint8_t *rec)
 	}
 
 #if defined(PANDORA)
-	static int capsule = -1, system_capsule = -1;
+	static int capsule = -1;
 	if (capsule < 0) {
 		capsule = 0;
 		PE_parse_boot_argn("nezha_island", &capsule, sizeof(capsule));
-	}
-	if (system_capsule < 0) {
-		system_capsule = 0;
-		PE_parse_boot_argn("nezha_system_island", &system_capsule, sizeof(system_capsule));
 	}
 	uint32_t composed = 0;
 	for (uint32_t layer = 0; layer < SWEET_FB_LAYERS; layer++) {
@@ -1959,22 +1882,11 @@ AppleCLCD::present(const uint8_t *rec)
 			composed |= 1u << layer;
 		}
 	}
-	if (system_capsule && composed && (composed & (composed - 1)) != 0) {
-		static int skipped;
-		if (!skipped) {
-			skipped = 1;
-			IOLog("NEZHA island: UIKit capsule skipped, composed=0x%x\n", composed);
-		}
-	}
-	if ((capsule || system_capsule) && composed && (composed & (composed - 1)) == 0) {
+	if (capsule && composed && (composed & (composed - 1)) == 0) {
 		for (uint32_t layer = 0; layer < SWEET_FB_LAYERS; layer++) {
 			SweetSurface *s = (mask & (1u << layer)) ? sweet_surface_copy(get32(rec, 0x54 + 4 * layer)) : NULL;
 			if (s && s != fSurface && s->width == fLogicalW && s->height == fLogicalH) {
-				if (system_capsule) {
-					nezha_draw_system_capsule(s);
-				} else {
-					nezha_draw_capsule(s);
-				}
+				nezha_draw_capsule(s);
 			}
 			OSSafeReleaseNULL(s);
 		}
@@ -1982,12 +1894,7 @@ AppleCLCD::present(const uint8_t *rec)
 	/* 0217: the pipes take the frame themselves when they can; else the panel memory and the copy below. */
 	const bool scanned = shows && scanPresent(rec, mask);
 	if (shows && !scanned) {
-		/* 0574: in fill mode a frame that cannot be scanned keeps the last
-		 * surface on the pipes; reverting to the panel for one frame is the
-		 * flicker 0556 removed. Display off forces the panel separately. */
-		if (!fFill || !fScanOn) {
-			scanPanel();
-		}
+		scanPanel();
 	}
 	if (shows) {
 		if (scanned) {
@@ -2094,18 +2001,25 @@ AppleCLCD::present(const uint8_t *rec)
 				uint32_t py1 = (uint32_t)MIN(((uint64_t)(dy + h) * fHeight + fLogicalH - 1) / fLogicalH,
 				    (uint64_t)fHeight);
 				uint32_t k = sweet_fb_dim;
+				uint32_t lastY = ~0u;
 				for (uint32_t Y = py0; Y < py1; Y++) {
 					uint32_t ly = (uint32_t)((uint64_t)Y * fLogicalH / fHeight);
 					const uint32_t *srow = (const uint32_t *)(src + s->offset +
 					    (uint64_t)(sy + (int32_t)ly - dy) * s->bytesPerRow);
+					/* GPU output is mapped non-cacheably. Bulk reads avoid one bus
+					 * access per scaled pixel, including duplicated rows/columns. */
+					if (ly != lastY) {
+						memcpy(fFillRow, srow + sx, (size_t)w * 4);
+						lastY = ly;
+					}
 					uint32_t *drow = (uint32_t *)(fPixels + (uint64_t)Y * fRowBytes);
 					if (k >= 256) {
 						for (uint32_t X = px0; X < px1; X++) {
-							drow[X] = srow[sx + (int32_t)fFillX[X] - dx];
+							drow[X] = fFillRow[(int32_t)fFillX[X] - dx];
 						}
 					} else {
 						for (uint32_t X = px0; X < px1; X++) {
-							drow[X] = sweet_fb_scale(srow[sx + (int32_t)fFillX[X] - dx], k);
+							drow[X] = sweet_fb_scale(fFillRow[(int32_t)fFillX[X] - dx], k);
 						}
 					}
 				}
