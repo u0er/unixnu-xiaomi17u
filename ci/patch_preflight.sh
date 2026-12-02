@@ -310,7 +310,7 @@ fi
 # path|bytes|sha256
 SEED_PIN_ROOT='xnu/patches/seed3'
 SEED_PIN_COUNT=35
-SEED_PIN_TOTAL_BYTES=1665543
+SEED_PIN_TOTAL_BYTES=1665563
 SEED_PIN_TABLE='
 xnu/bsd/conf/Makefile.template|28479|cdc3d88a9798f9d7627f0aa7120cd746e45adad3318b5ac93a83b5eef4de1c7c
 xnu/bsd/dev/pandora_amp_tas.c|27441|8dd4f75338064e86129e81ddff5ce96d4db6973c03807fc0dd4d43e6b480c3d2
@@ -323,7 +323,7 @@ xnu/bsd/dev/pandora_gpu.c|166819|93b34909bbe22667039a51b3e8fe202c68e4bce8cda6fcb
 xnu/bsd/dev/pandora_mpss.c|76708|ac9975591f7764025c037f635c1ae1aedfb762633760d80b08903904f0dd8189
 xnu/bsd/dev/pandora_pas.c|35304|4335b7a7f31f14b72f3593a86e1fed8c7b91fe793a90e19cd84e8aa951975dec
 xnu/bsd/dev/pandora_qmi.c|15626|a7223c5b592d6849a56a2a9a46a9fe4a2a2183ad0a74cfd502029c0f12131fc4
-xnu/bsd/dev/pandora_tap.c|5550|6b36dbff2d4cc304a9d0878301ab0a228626ceea6ba8a2c6c9701963f241eb59
+xnu/bsd/dev/pandora_tap.c|5570|44df116cc684f1978137c2b39a840505fd98dcdeec118123b75557f364e1bec6
 xnu/bsd/dev/pandora_vidc.c|107195|47cc92fd2027531a43b28cba666b6d4b178e6d7e8998cb18b046b204f9d01620
 xnu/bsd/dev/pandora_wifi.c|73451|ba9c6a41b660c86624ca39749cce1f90ddc545edd50154a91f42461e331ecfda
 xnu/bsd/dev/sweet_ufs.c|83990|c747598bf17c01d31a50a3d86bd0c6b998ee427792ee8074b7694eccfdf8af9c

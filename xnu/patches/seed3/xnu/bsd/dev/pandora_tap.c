@@ -28,6 +28,7 @@
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <kern/clock.h>
+#include <kern/sched_prim.h>
 #include <kern/thread.h>
 #include <pexpert/pexpert.h>
 
@@ -87,7 +88,7 @@ tp_parse_script(const char *script, struct tp_point *points, int max)
 {
 	char buf[PANDORA_TAP_MAXLEN];
 	int count = 0;
-	const char *p = script;
+	char *p;
 	int len = 0;
 
 	while (*p && len < (int)sizeof(buf) - 1) {
@@ -98,17 +99,17 @@ tp_parse_script(const char *script, struct tp_point *points, int max)
 
 	p = buf;
 	while (*p) {
-		const char *start = p;
+		char *start = p;
 		char saved;
 		while (*p && *p != ';') p++;
 		saved = *p;
-		*(char *)p = '\0';
+		*p = '\0';
 		if (count >= max) return -1;
 		if (!tp_parse_point(start, &points[count])) {
-			*(char *)p = saved;
+			*p = saved;
 			return -1;
 		}
-		*(char *)p = saved;
+		*p = saved;
 		count++;
 		if (*p == ';') p++;
 		while (*p == ' ') p++;
@@ -117,13 +118,15 @@ tp_parse_script(const char *script, struct tp_point *points, int max)
 }
 
 static void
-tp_run(void)
+tp_run(void *arg, wait_result_t result)
 {
 	unsigned start = 0, thumb = 1;
 	char script[PANDORA_TAP_MAXLEN];
 	struct tp_point points[PANDORA_TAP_MAX];
 	int count, i;
 	unsigned elapsed = 0;
+	(void)arg;
+	(void)result;
 
 	if (!PE_parse_boot_argn("pandora_tap", &start, sizeof(start)) || start == 0) {
 		return;
@@ -169,7 +172,7 @@ pandora_tap_init(void)
 {
 	thread_t thread;
 
-	if (kernel_thread_start((thread_continue_t)tp_run, NULL, &thread) != KERN_SUCCESS) {
+	if (kernel_thread_start(tp_run, NULL, &thread) != KERN_SUCCESS) {
 		printf("PANDORA TAP: could not start the tap thread\n");
 		return;
 	}
