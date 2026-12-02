@@ -55,20 +55,39 @@ extra=$(grep -vxFf "$TMP/expected.sorted" "$TMP/actual" || true)
 [ -z "$missing" ] || fail "P2 manifest-only: $(echo "$missing" | tr '\n' ' ')"
 [ -z "$extra" ]   || fail "P2 on-disk-only: $(echo "$extra" | tr '\n' ' ')"
 
-python3 - "$CHAIN" <<'PY' || FAILS=$((FAILS + 1))
-import json, sys
+python3 - "$CHAIN" "$PATCHES" <<'PY' || FAILS=$((FAILS + 1))
+import hashlib, json, pathlib, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
+patches_dir = pathlib.Path(sys.argv[2])
 bad = []
-if d.get("patch_count") != len(d.get("patches") or []):
-    bad.append("patch_count=%r != len(patches)=%r" % (d.get("patch_count"), len(d.get("patches") or [])))
+names = [p if isinstance(p, str) else p.get("patch") for p in (d.get("patches") or [])]
+if d.get("patch_count") != len(names):
+    bad.append("patch_count=%r != len(patches)=%r" % (d.get("patch_count"), len(names)))
 if d.get("index_steps") != d.get("index_ok"):
     bad.append("index_steps=%r index_ok=%r" % (d.get("index_steps"), d.get("index_ok")))
 if d.get("allow_skip"):
     bad.append("allow_skip=%r" % (d.get("allow_skip"),))
+# P3b: the manifest is the replay order and the byte pin. A patch appended at the
+# end (0690) or edited after write-manifest (0706/0707) used to leave P3 green
+# while `chain_gate replay` failed on list order or on the stale sha256 table.
+if names != sorted(names):
+    first = next(i for i, (a, b) in enumerate(zip(names, sorted(names))) if a != b)
+    bad.append("P3b patches not lexicographic at %d: %r != %r" % (first, names[first], sorted(names)[first]))
+declared = d.get("sha256") or {}
+if len(declared) != len(names):
+    bad.append("P3b sha256 covers %d/%d patches" % (len(declared), len(names)))
+for name in names:
+    path = patches_dir / name
+    if not path.is_file():
+        bad.append("P3b missing patch %s" % name); continue
+    got = hashlib.sha256(path.read_bytes()).hexdigest()
+    if declared.get(name) != got:
+        bad.append("P3b %s sha256=%s != manifest %s" % (name, got[:12], (declared.get(name) or "missing")[:12]))
 if bad:
     print("PREFLIGHT-FAIL: P3 " + ", ".join(bad)); sys.exit(1)
 print("PREFLIGHT: P3 patch_count=%d index_steps=%d index_ok=%d allow_skip=[]"
       % (d["patch_count"], d["index_steps"], d["index_ok"]))
+print("PREFLIGHT: P3b manifest order + per-patch sha256 closed (%d/%d)" % (len(names), len(names)))
 PY
 
 # ---- P4 staging scripts: 0026 is content-required by 0577/0586 ----
@@ -120,7 +139,7 @@ SCRIPT_PIN_ROOT='xnu/patches'
 SCRIPT_RW_MATCH='[[ "${MACHINE_CONFIG:-}" == SWEET ]]'
 SCRIPT_RW_REPLACE='[[ "${MACHINE_CONFIG:-}" =~ ^(SWEET|FUXI|PANDORA)$ ]]'
 SCRIPT_PIN_TABLE='
-0001-inject-pandora.sh|1431|e9d4a4a15f3cbbb3808c14628991f69ebafa0cd0c6f6892a5500e3850accd1ad|e9d4a4a15f3cbbb3808c14628991f69ebafa0cd0c6f6892a5500e3850accd1ad|0|optional
+0001-inject-pandora.sh|2117|94feabc33f9602c28de4dfb5e51e98ca4f33d51d9696eee33dfcf758cb9398a2|94feabc33f9602c28de4dfb5e51e98ca4f33d51d9696eee33dfcf758cb9398a2|0|optional
 0002-pandora-machine-config.sh|8695|1315e977bebf710a22a58770b531b983bf685e848a0887e70295831d45e00777|1315e977bebf710a22a58770b531b983bf685e848a0887e70295831d45e00777|0|optional
 0003-v21fix.sh|2590|192e9866cfa921bb1615e7ab8f35f34f25b9085775e92765cf5fefd2753e5489|192e9866cfa921bb1615e7ab8f35f34f25b9085775e92765cf5fefd2753e5489|0|optional
 0004-v24fix.sh|1501|b71b7abd890375cfd6bbba733ecd50a4fcb88ccc5e256911536eb178a95d5f55|b71b7abd890375cfd6bbba733ecd50a4fcb88ccc5e256911536eb178a95d5f55|0|optional
