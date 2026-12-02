@@ -1,0 +1,29 @@
+diff --git a/bsd/dev/sweet_usb.c b/bsd/dev/sweet_usb.c
+index 79ec76a..6fabd3f 100644
+--- a/bsd/dev/sweet_usb.c
++++ b/bsd/dev/sweet_usb.c
+@@ -361,9 +361,6 @@
+ 		ud.rx_busy = rc == 0;
+ 		if (rc == 0) {
+ 			ud.rx_rsc = (ud_cmd_result >> 16) & 0x7f;
+-			/* lane71: any accepted arm retires the retry ladder. */
+-			ud.rx_retry_left = 0;
+-			ud.rx_retry_at = 0;
+ 		}
+ 	}
+ }
+@@ -1327,6 +1324,14 @@
+ 	}
+ 	ud_start_trb(EP_RX, UD_TRB_RX, UD_RX, ud.rx_req, TRBCTL_NORMAL);
+ 	if (ud.rx_busy) {
++		/* lane75: a queued TRB retires the retry budget next to the
++		 * success decision.  0683c did this inside ud_start_trb(),
++		 * which hid the invariant from anyone reading the arm state
++		 * machine (lane74 F4) and coupled the RX ladder to a generic
++		 * TRB helper.  ud_start_trb(EP_RX, ...) has one caller: this
++		 * function. */
++		ud.rx_retry_left = 0;
++		ud.rx_retry_at = 0;
+ 		printf("SWEET USB: rx arm %u bytes\n", ud.rx_req);
+ 	} else {
+ 		/* STARTTRANSFER was rejected (lane60: status 1 while the old

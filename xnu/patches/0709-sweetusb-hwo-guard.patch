@@ -1,0 +1,32 @@
+diff --git a/bsd/dev/sweet_usb.c b/bsd/dev/sweet_usb.c
+index eaeee9f..88b0807 100644
+--- a/bsd/dev/sweet_usb.c
++++ b/bsd/dev/sweet_usb.c
+@@ -1456,19 +1456,26 @@
+ 		printf("SWEET USB: rx completion after end (%s), rearm\n", why);
+ 		ud_rx_arm();
+ 		return;
+ 	}
+ 	if (!ud.rx_busy) {
+ 		printf("SWEET USB: rx completion with no armed TRB ignored\n");
+ 		return;
+ 	}
+-	ud.rx_busy = false;
+ 	volatile uint32_t *t = (volatile uint32_t *)(ud.dma + UD_TRB_RX);
+ 	ud_sync(UD_TRB_RX, 16);
++	if (t[3] & TRB_HWO) {
++		/* lane71: a completion for a TRB the controller still owns is
++		 * the old transfer, not the one just armed; parsing it would
++		 * feed a bogus length into iAP2.  Keep rx_busy and wait. */
++		printf("SWEET USB: rx completion for owned TRB ignored\n");
++		return;
++	}
++	ud.rx_busy = false;
+ 	uint32_t len = ud.rx_req - (t[2] & 0xffffff);
+ 	ud_sync(UD_RX, ud.rx_req);
+ 	if (ud_has_mux()) {
+ 		if (ud.rx_frames < 12) {
+ 			const uint8_t *p = (const uint8_t *)(ud.dma + UD_RX);
+ 			printf("SWEET USB: bulk rx len %u/%u %02x %02x %02x %02x "
+ 			    "%02x %02x %02x %02x\n", len, ud.rx_req,
+ 			    p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);

@@ -1,0 +1,149 @@
+diff --git a/bsd/dev/sweet_usb.c b/bsd/dev/sweet_usb.c
+index 88b0807..79ec76a 100644
+--- a/bsd/dev/sweet_usb.c
++++ b/bsd/dev/sweet_usb.c
+@@ -215,9 +215,15 @@
+ #define UD_TXQ          32
+ 
+ /* lane71: bounded timer retry after a rejected rx arm.  The event
+- * thread already polls every millisecond; a deadline needs no callout. */
++ * thread already polls every millisecond; a deadline needs no callout.
++ *
++ * lane73: 84 x 250 ms = 21.0 s after the force arm.  lane71 stopped at
++ * 13.662 s while its own pass line was "EP_RX armed before 20.887 s": a
++ * 7.2 s blind spot in which a resource freed at 19 s would have been
++ * recorded as "never".  The last attempt is at force + 24.662 s; the 44
++ * extra attempts add 176 failure lines (1.4% of a 12k ring). */
+ #define UD_RX_RETRY_MS    250
+-#define UD_RX_RETRY_TRIES 40    /* 250 ms x 40 = 10 s, before the 45 B reply */
++#define UD_RX_RETRY_TRIES 84
+ 
+ static struct {
+ 	vm_offset_t dwc;
+@@ -241,7 +247,7 @@
+ 	bool        ncm_notify_pending;
+ 	uint32_t    rx_req;         /* bytes the armed RX TRB asked for */
+ 	bool        rx_busy;        /* an ep2 RX TRB is with the controller */
+-	bool        rx_rearm_pending; /* ENDTRANSFER sent; arm on its completion */
++	bool        rx_rearm_pending; /* arm owed: ENDTRANSFER or rejected direct arm */
+ 	const char *rx_rearm_why;   /* barrier that queued the pending re-arm */
+ 	uint32_t    rx_rsc;         /* resource index from STARTTRANSFER */
+ 	uint64_t    rx_retry_at;    /* absolute deadline of the retry ladder */
+@@ -698,6 +704,7 @@
+ 
+ static void ud_rx_arm(void);
+ static void ud_rx_rearm(const char *why);
++static void ud_rx_schedule_retry(const char *why);
+ static void ud_ncm_rx_arm(void);
+ static void ud_tx_kick_locked(void);
+ static void ud_apple_tx_kick(void);
+@@ -1012,6 +1019,7 @@
+ 		ud_ncm_sequence = 0;
+ 		ud_ncm_in_max = NCM_NTB_MAX;
+ 		ud_rx_arm();            /* mux bulk OUT on EP_RX */
++		ud_rx_schedule_retry("configure");
+ 		ud_ncm_rx_arm();        /* NCM bulk OUT on EP_NCM_RX */
+ 		if (ud.personality == UD_IAP2) {
+ 			wakeup(&ia);
+@@ -1044,6 +1052,7 @@
+ 			apple_usbmux_link_up();
+ 		}
+ 		ud_rx_arm();
++		ud_rx_schedule_retry("configure");
+ 		printf("SWEET USB: usbmux endpoints configured\n");
+ 		return;
+ 	}
+@@ -1084,6 +1093,7 @@
+ 		ud_ncm_in_max = NCM_NTB_MAX;
+ 	}
+ 	ud_rx_arm();
++	ud_rx_schedule_retry("configure");
+ 	printf("SWEET USB: %s endpoints configured\n",
+ 	    ud_has_ncm() ? "NCM" : "ECM");
+ }
+@@ -1385,6 +1395,32 @@
+ 	ud.rx_retry_at = deadline;
+ }
+ 
++/*
++ * lane73: a rejected arm outside the pending branch (idle re-arm,
++ * SET_CONFIGURATION, completion re-arm, post-frame re-arm) used to return
++ * with no pending flag and no timer, leaving EP_RX disarmed until the next
++ * barrier or reset.  Record that an arm is owed and start the same bounded
++ * ladder; the event thread retries only while
++ * rx_rearm_pending && !rx_busy && configured.
++ */
++static void
++ud_rx_schedule_retry(const char *why)
++{
++	if (!ud_has_mux() || ud.rx_busy) {
++		return;
++	}
++	if (!ud.rx_rearm_pending) {
++		ud.rx_rearm_pending = true;
++		ud.rx_rearm_why = why;
++	}
++	if (ud.rx_retry_left == 0) {
++		ud.rx_retry_left = UD_RX_RETRY_TRIES;
++		ud_rx_retry_schedule(UD_RX_RETRY_MS);
++		printf("SWEET USB: rx retry scheduled (%s, %u ms)\n",
++		    why, UD_RX_RETRY_MS);
++	}
++}
++
+ static void
+ ud_rx_rearm(const char *why)
+ {
+@@ -1405,11 +1441,8 @@
+ 			if (ud.rx_busy) {
+ 				ud.rx_rearm_pending = false;
+ 				ud.rx_rearm_why = NULL;
+-			} else if (ud.rx_retry_left == 0) {
+-				ud.rx_retry_left = UD_RX_RETRY_TRIES;
+-				ud_rx_retry_schedule(UD_RX_RETRY_MS);
+-				printf("SWEET USB: rx retry scheduled (%s, %u ms)\n",
+-				    why, UD_RX_RETRY_MS);
++			} else {
++				ud_rx_schedule_retry(why);
+ 			}
+ 			return;
+ 		}
+@@ -1419,6 +1452,9 @@
+ 	if (!ud.rx_busy) {
+ 		printf("SWEET USB: rx rearm (%s, idle)\n", why);
+ 		ud_rx_arm();
++		/* lane73: this path used to return with no pending flag and no
++		 * timer; a rejected idle arm stayed down for the rest of boot. */
++		ud_rx_schedule_retry(why);
+ 		return;
+ 	}
+ 	ud.rx_rearm_pending = true;
+@@ -1451,10 +1487,18 @@
+ {
+ 	if (ud.rx_rearm_pending) {
+ 		const char *why = ud.rx_rearm_why ? ud.rx_rearm_why : "?";
+-		ud.rx_rearm_pending = false;
+-		ud.rx_rearm_why = NULL;
+ 		printf("SWEET USB: rx completion after end (%s), rearm\n", why);
++		ud.rx_rearm_why = why;
+ 		ud_rx_arm();
++		if (ud.rx_busy) {
++			ud.rx_rearm_pending = false;
++			ud.rx_rearm_why = NULL;
++		} else {
++			/* lane73: clear the pending state only after the fresh
++			 * TRB is queued.  Clearing first let one rejected arm
++			 * cancel the ladder without even an "exhausted" line. */
++			ud_rx_schedule_retry(why);
++		}
+ 		return;
+ 	}
+ 	if (!ud.rx_busy) {
+@@ -1492,6 +1536,7 @@
+ 			ud_apple_tx_kick();
+ 		}
+ 		ud_rx_arm();
++		ud_rx_schedule_retry("post-rx");
+ 		return;
+ 	}
+ 	/*

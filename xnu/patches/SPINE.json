@@ -1,9 +1,9 @@
 {
  "schema": 1,
- "generated": "2026-12-02T07:43:45+0800",
- "generator": "lane-ci-hci6 (2026-12-02): pins the 69-patch CHAIN incl. 0690 tail; groups unchanged",
- "chain_sha256": "5b1f250c09d878296922f4b3c4e86151a473bc13bd534a7615590df8b20aeb21",
- "chain_patch_count": 69,
+ "generated": "2026-12-02T09:xx+0800",
+ "generator": "lane-carplay-fixed (candidate): extends sweet_usb rx-retry",
+ "chain_sha256": "41bc131359da341bd191b6d1d07a6287f5b365cf9ba61fa40dca0b7049b84665",
+ "chain_patch_count": 73,
  "seed": {
   "repo": ".temp/patchaudit22/full22_51",
   "commit": "HEAD",
@@ -74,6 +74,25 @@
     "0682-sweetusb-rx-rearm-clear-after-arm.patch": 0
    },
    "evidence": ".temp/lane-carplay69/out/skipone.json"
+  },
+  {
+   "id": "sweetusb-rx-retry",
+   "file": "bsd/dev/sweet_usb.c",
+   "reason": "0708 adds the 250 ms timer to the existing 0682 pending state; 0709 adds the HWO guard before parsing a completion for an owned TRB; 0710 extends the ladder to every rejected arm and 84 tries; 0711 moves the successful-arm clear next to the success decision. A skipped predecessor makes the later hunks fail (same preimage), so the four are one atomic unit.",
+   "root": "0708-sweetusb-rx-retry-timer.patch",
+   "members": [
+    "0708-sweetusb-rx-retry-timer.patch",
+    "0709-sweetusb-hwo-guard.patch",
+    "0710-sweetusb-rx-arm-coverage.patch",
+    "0711-sweetusb-retry-budget-local.patch"
+   ],
+   "fanout": {
+    "0708-sweetusb-rx-retry-timer.patch": 3,
+    "0709-sweetusb-hwo-guard.patch": 2,
+    "0710-sweetusb-rx-arm-coverage.patch": 1,
+    "0711-sweetusb-retry-budget-local.patch": 0
+   },
+   "evidence": ".temp/lane-carplay-fixed/normalized.json"
   }
  ],
  "interleaving": {

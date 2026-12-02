@@ -1,0 +1,149 @@
+diff --git a/bsd/dev/sweet_usb.c b/bsd/dev/sweet_usb.c
+index df23562..eaeee9f 100644
+--- a/bsd/dev/sweet_usb.c
++++ b/bsd/dev/sweet_usb.c
+@@ -211,12 +211,17 @@
+ #define EP_NCM_INT      7               /* 0x83 interrupt IN (UD_CARPLAY) */
+ #define EP_NCM_TX       9               /* 0x84 bulk IN (UD_CARPLAY) */
+ #define TRBCTL_NORMAL   (1u << 4)
+ 
+ #define UD_TXQ          32
+ 
++/* lane71: bounded timer retry after a rejected rx arm.  The event
++ * thread already polls every millisecond; a deadline needs no callout. */
++#define UD_RX_RETRY_MS    250
++#define UD_RX_RETRY_TRIES 40    /* 250 ms x 40 = 10 s, before the 45 B reply */
++
+ static struct {
+ 	vm_offset_t dwc;
+ 	vm_offset_t dma;
+ 	uint64_t    dma_pa;
+ 	uint32_t    evt_pos;
+ 	int         sleep_chan;
+@@ -236,12 +241,14 @@
+ 	bool        ncm_notify_pending;
+ 	uint32_t    rx_req;         /* bytes the armed RX TRB asked for */
+ 	bool        rx_busy;        /* an ep2 RX TRB is with the controller */
+ 	bool        rx_rearm_pending; /* ENDTRANSFER sent; arm on its completion */
+ 	const char *rx_rearm_why;   /* barrier that queued the pending re-arm */
+ 	uint32_t    rx_rsc;         /* resource index from STARTTRANSFER */
++	uint64_t    rx_retry_at;    /* absolute deadline of the retry ladder */
++	uint32_t    rx_retry_left;  /* remaining timer arms; 0 = idle */
+ 	/* network */
+ 	ifnet_t     ifp;
+ 	lck_mtx_t  *lock;           /* TX ring and TX endpoint */
+ 	mbuf_t      txq[UD_TXQ];
+ 	unsigned    txq_head, txq_count;
+ 	bool        tx_busy;
+@@ -345,12 +352,15 @@
+ 	int rc = ud_epcmd(ep, DEPCMD_STARTTRANSFER,
+ 	    (uint32_t)(tpa >> 32), (uint32_t)tpa, 0);
+ 	if (ep == EP_RX) {
+ 		ud.rx_busy = rc == 0;
+ 		if (rc == 0) {
+ 			ud.rx_rsc = (ud_cmd_result >> 16) & 0x7f;
++			/* lane71: any accepted arm retires the retry ladder. */
++			ud.rx_retry_left = 0;
++			ud.rx_retry_at = 0;
+ 		}
+ 	}
+ }
+ 
+ static void
+ ud_start(unsigned ep, uint32_t buf, uint32_t len, uint32_t ctl)
+@@ -1357,12 +1367,27 @@
+  * SET_CONFIGURATION, while the old TRB still owned the transfer resource.
+  * STARTTRANSFER was rejected (status 1), but the branch had already dropped
+  * the pending state, so the failure left ep2 disarmed for the rest of the
+  * boot.  The pending wait is now retired only once the fresh TRB is really
+  * queued: a failed arm keeps it, and the next completion or barrier retries.
+  */
++/*
++ * lane71 D4: lane68's missing completion left the fresh arm rejected at
++ * 3.662 s and no event retried it before the host tore the link down at
++ * 118.383 s.  Retry on a bounded timer owned by the event thread; the
++ * pending flag and rx_busy still decide whether an arm is legal.
++ */
++static void
++ud_rx_retry_schedule(unsigned ms)
++{
++	uint64_t deadline;
++
++	clock_interval_to_deadline(ms, NSEC_PER_MSEC, &deadline);
++	ud.rx_retry_at = deadline;
++}
++
+ static void
+ ud_rx_rearm(const char *why)
+ {
+ 	if (!ud_has_mux()) {
+ 		return;
+ 	}
+@@ -1377,12 +1402,17 @@
+ 			 */
+ 			ud.rx_rearm_why = why;
+ 			ud_rx_arm();
+ 			if (ud.rx_busy) {
+ 				ud.rx_rearm_pending = false;
+ 				ud.rx_rearm_why = NULL;
++			} else if (ud.rx_retry_left == 0) {
++				ud.rx_retry_left = UD_RX_RETRY_TRIES;
++				ud_rx_retry_schedule(UD_RX_RETRY_MS);
++				printf("SWEET USB: rx retry scheduled (%s, %u ms)\n",
++				    why, UD_RX_RETRY_MS);
+ 			}
+ 			return;
+ 		}
+ 		printf("SWEET USB: rx rearm pending (%s), wait for completion\n", why);
+ 		return;
+ 	}
+@@ -2061,12 +2091,14 @@
+ 			ud.ncm_tx_busy = false;
+ 			ud.rx_req = 0;
+ 			ud.rx_busy = false;
+ 			ud.rx_rearm_pending = false;
+ 			ud.rx_rearm_why = NULL;
+ 			ud.rx_rsc = 0;
++			ud.rx_retry_left = 0;
++			ud.rx_retry_at = 0;
+ 			ud.state = EP0_SETUP;
+ 			ud.ncm_notify_pending = false;
+ 			ud_ncm_sequence = 0;
+ 			ud_ncm_in_max = NCM_NTB_MAX;
+ 			if (ud_has_mux()) {
+ 				if (ud.personality == UD_IAP2) {
+@@ -2213,12 +2245,34 @@
+ 			}
+ 			dwc_wr(GEVNTCOUNT, count);
+ 		}
+ 		if (ud_has_mux()) {
+ 			ud_apple_tx_kick();
+ 		}
++		if (ud.rx_retry_left != 0 && ud.rx_retry_at != 0 &&
++		    mach_absolute_time() >= ud.rx_retry_at) {
++			ud.rx_retry_at = 0;
++			if (ud.rx_rearm_pending && !ud.rx_busy && ud.configured &&
++			    ud_has_mux()) {
++				printf("SWEET USB: rx retry timer (%s, %u left)\n",
++				    ud.rx_rearm_why ? ud.rx_rearm_why : "?",
++				    ud.rx_retry_left);
++				ud_rx_rearm("rx-retry-timer");
++				if (ud.rx_retry_left > 0) {
++					ud.rx_retry_left--;
++				}
++				if (ud.rx_rearm_pending && !ud.rx_busy &&
++				    ud.rx_retry_left != 0) {
++					ud_rx_retry_schedule(UD_RX_RETRY_MS);
++				} else if (ud.rx_rearm_pending && !ud.rx_busy) {
++					printf("SWEET USB: rx retry ladder exhausted\n");
++				}
++			} else {
++				ud.rx_retry_left = 0;
++			}
++		}
+ 		if ((++ticks % 30000) == 0) {
+ 			printf("SWEET USB: ue0 rx %llu tx %llu frames\n", ud.rx_frames, ud.tx_frames);
+ 		}
+ 		ud_sleep_ms(1);
+ 	}
+ }

@@ -1,13 +1,13 @@
 {
  "schema": 1,
- "generated": "2026-12-02T07:35:00+0800",
+ "generated": "2026-12-02T09:28:06+0800",
  "generator": "xnu/patches/chain_gate.py write-manifest",
  "seed": {
-  "tree": "b503f69a68d52526c4c9101054fbc86dbf4f92ef",
-  "commit": "85e82cee4ee71fd0b67065808593b8601509ec59",
-  "repo": "C:\\Users\\1\\Documents\\Codex\\2026-10-31\\wo-x\\.temp\\patchaudit22\\full22_51"
+  "tree": "c5a801f1870234639094a0060c99ce7176fa09e8",
+  "commit": "HEAD",
+  "repo": "C:\\Users\\1\\Documents\\Codex\\2026-10-31\\wo-x\\.temp\\lane-carplay-fixed\\seed-plus"
  },
- "patch_count": 69,
+ "patch_count": 73,
  "patches": [
   "0565-pandora-pas-pil-shm.patch",
   "0569-baseband-qmi-lookup.patch",
@@ -77,7 +77,11 @@
   "0683-sweetfb-tear-check-and-fill-inval.patch",
   "0690-pandora-bt-hci-probe.patch",
   "0706-pl-flush-bounded.patch",
-  "0707-pandora-ipa-gaps.patch"
+  "0707-pandora-ipa-gaps.patch",
+  "0708-sweetusb-rx-retry-timer.patch",
+  "0709-sweetusb-hwo-guard.patch",
+  "0710-sweetusb-rx-arm-coverage.patch",
+  "0711-sweetusb-retry-budget-local.patch"
  ],
  "no_index": [
   "0565-pandora-pas-pil-shm.patch",
@@ -525,7 +529,7 @@
   },
   {
    "file": "bsd/dev/sweet_usb.c",
-   "terminal": "df235627ae6e21562d45793d9e967d93c0ad0e90",
+   "terminal": "6fabd3fdd83481f9657c1d8fa021b8fbc7324152",
    "steps": [
     {
      "patch": "0573-sweetusb-composite.patch",
@@ -602,6 +606,34 @@
      "pre": "99a9af117b446a20b21354e5d790544705bc4008",
      "post": "df235627ae6e21562d45793d9e967d93c0ad0e90",
      "declared": "99a9af1..df23562",
+     "ok": true
+    },
+    {
+     "patch": "0708-sweetusb-rx-retry-timer.patch",
+     "pre": "df235627ae6e21562d45793d9e967d93c0ad0e90",
+     "post": "eaeee9f85be4e98164d17c987958e3df51fff4e9",
+     "declared": "df23562..eaeee9f",
+     "ok": true
+    },
+    {
+     "patch": "0709-sweetusb-hwo-guard.patch",
+     "pre": "eaeee9f85be4e98164d17c987958e3df51fff4e9",
+     "post": "88b08070ce51561bc7ea2e023331f0efd9ad0ef7",
+     "declared": "eaeee9f..88b0807",
+     "ok": true
+    },
+    {
+     "patch": "0710-sweetusb-rx-arm-coverage.patch",
+     "pre": "88b08070ce51561bc7ea2e023331f0efd9ad0ef7",
+     "post": "79ec76aa0f3ef55cefff0932ba133ac79e860ac8",
+     "declared": "88b0807..79ec76a",
+     "ok": true
+    },
+    {
+     "patch": "0711-sweetusb-retry-budget-local.patch",
+     "pre": "79ec76aa0f3ef55cefff0932ba133ac79e860ac8",
+     "post": "6fabd3fdd83481f9657c1d8fa021b8fbc7324152",
+     "declared": "79ec76a..6fabd3f",
      "ok": true
     }
    ]
@@ -682,8 +714,8 @@
    ]
   }
  ],
- "index_steps": 59,
- "index_ok": 59,
+ "index_steps": 63,
+ "index_ok": 63,
  "allow_skip": [],
  "promotions": [],
  "pending": [],
@@ -756,6 +788,10 @@
   "0683-sweetfb-tear-check-and-fill-inval.patch": "f03a991eb3bb7f65bbb7ea3a39d6551ede35fb918ade73f89c366d2617d2edb3",
   "0690-pandora-bt-hci-probe.patch": "79629388068453567c6a4a14d76ceb295e95a14e889406313877981bfeae3a25",
   "0706-pl-flush-bounded.patch": "517cba780677a927f678b1a06add9fe8a6eb5fa9214b48c62ea76b51f95f9e2d",
-  "0707-pandora-ipa-gaps.patch": "111b69c8e50399b9d03724b81fdf7f81125b528fb7230c366ed906fa332e2c54"
+  "0707-pandora-ipa-gaps.patch": "111b69c8e50399b9d03724b81fdf7f81125b528fb7230c366ed906fa332e2c54",
+  "0708-sweetusb-rx-retry-timer.patch": "54eab2ec118f6aca4ef09b54edd435b6410e01c2b016ce1e1e52d2e7b8f0b076",
+  "0709-sweetusb-hwo-guard.patch": "8dbe37042341db867f1fab1b316d1f5ee12dc58e3262407fbd6d1ac68cfcd53c",
+  "0710-sweetusb-rx-arm-coverage.patch": "a672145041a02a2b50faaed0c998ddab730fbede0b5b9aab8f4d7c8019e67175",
+  "0711-sweetusb-retry-budget-local.patch": "e3903459fa71b1aa0ac32e9456a03141bd0eeca0108bc4d1128f54edb436f350"
  }
 }
