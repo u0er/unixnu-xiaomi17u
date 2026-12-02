@@ -127,7 +127,7 @@ SCRIPT_PIN_TABLE='
 0005-v27fix.sh|622|1e11116610481f12829375471b151e11f7938461af89c8d3faf3a9175fcb5790|1e11116610481f12829375471b151e11f7938461af89c8d3faf3a9175fcb5790|0|optional
 0006-v28fix.sh|902|a3f20af53926ea9431d28a852702a3599d3e21033d988e1ee921d9c3202fc137|a3f20af53926ea9431d28a852702a3599d3e21033d988e1ee921d9c3202fc137|0|optional
 0007-v30fix.sh|972|34ad98bc683181128421a92709ffb5390b914af93386a2de1360a666591af7ec|34ad98bc683181128421a92709ffb5390b914af93386a2de1360a666591af7ec|0|optional
-0008-pandora-files.sh|761|8d3fece7365308b85e14076cf379c01da46cf3ace552e9f2e8b719b2ac708f70|8d3fece7365308b85e14076cf379c01da46cf3ace552e9f2e8b719b2ac708f70|0|required
+0008-pandora-files.sh|919|c25ae85dc6f8462048d2194d9b5ce1fb3c1e9cd82aea4224e54fa4788c6456fe|c25ae85dc6f8462048d2194d9b5ce1fb3c1e9cd82aea4224e54fa4788c6456fe|0|required
 0009-qmi-seed.sh|448|1c47ca4a69aae814ce4bb99e40edeefce336fd9f5918d6dd3de24938d7928e43|1c47ca4a69aae814ce4bb99e40edeefce336fd9f5918d6dd3de24938d7928e43|0|optional
 0019-stage-libpthread.sh|2891|76db7a8c6db0fb4ce2dd70be21c2738749a60702951eb4542652389a693707c1|2b9f8e75bf6734f49a71fbb5f4f7122dce2e8c736a90987bbdcdd68ba5c4e840|1|optional
 0020-stage-bearssl.sh|2083|7cb12c6b2e927289be24a0cc8a4da71072500e8138a0c47d862b0f6571c0f37f|91138c1a405045cec833e178b9bf40ea89a47f232712b7c8b5fc64f89e4dc3b0|1|optional
@@ -309,8 +309,8 @@ fi
 # P4c pins the scripts; this pins the seed they verify (0008) and copy (0009).
 # path|bytes|sha256
 SEED_PIN_ROOT='xnu/patches/seed3'
-SEED_PIN_COUNT=34
-SEED_PIN_TOTAL_BYTES=1659859
+SEED_PIN_COUNT=35
+SEED_PIN_TOTAL_BYTES=1665543
 SEED_PIN_TABLE='
 xnu/bsd/conf/Makefile.template|28479|cdc3d88a9798f9d7627f0aa7120cd746e45adad3318b5ac93a83b5eef4de1c7c
 xnu/bsd/dev/pandora_amp_tas.c|27441|8dd4f75338064e86129e81ddff5ce96d4db6973c03807fc0dd4d43e6b480c3d2
@@ -323,9 +323,10 @@ xnu/bsd/dev/pandora_gpu.c|166819|93b34909bbe22667039a51b3e8fe202c68e4bce8cda6fcb
 xnu/bsd/dev/pandora_mpss.c|76708|ac9975591f7764025c037f635c1ae1aedfb762633760d80b08903904f0dd8189
 xnu/bsd/dev/pandora_pas.c|35304|4335b7a7f31f14b72f3593a86e1fed8c7b91fe793a90e19cd84e8aa951975dec
 xnu/bsd/dev/pandora_qmi.c|15626|a7223c5b592d6849a56a2a9a46a9fe4a2a2183ad0a74cfd502029c0f12131fc4
+xnu/bsd/dev/pandora_tap.c|5550|6b36dbff2d4cc304a9d0878301ab0a228626ceea6ba8a2c6c9701963f241eb59
 xnu/bsd/dev/pandora_vidc.c|107195|47cc92fd2027531a43b28cba666b6d4b178e6d7e8998cb18b046b204f9d01620
 xnu/bsd/dev/pandora_wifi.c|73451|ba9c6a41b660c86624ca39749cce1f90ddc545edd50154a91f42461e331ecfda
-xnu/bsd/dev/sweet_ufs.c|83856|74e9dd340e50ca01a1820001e4a0dab3fe6afc53a8546ec24edb129c19347119
+xnu/bsd/dev/sweet_ufs.c|83990|c747598bf17c01d31a50a3d86bd0c6b998ee427792ee8074b7694eccfdf8af9c
 xnu/bsd/dev/sweet_usb.c|34358|fc4eeb084c7c5289e1b4e0f8149b6e6950fef44c16f90a353de9634aa56c7b7b
 xnu/bsd/sweet_hfs/sweet_hfs_compat.h|844|4e37092d9dd41e4552372a20b0a43b2589de2b89128c8ea7fe50eca1c60e7a9f
 xnu/bsd/sweet_hfs/sweet_hfs_iokit.c|3538|f99118f332bb09c68046d32af9de749ce69d745345d965fa945aede653746c12
@@ -343,9 +344,9 @@ xnu/osfmk/arm64/tunables/tunables.s|275|c43b86ebffc18080c336d6b0d99afccb7e942a5b
 xnu/osfmk/kern/kalloc.c|98415|9f8ff0a08afb58b20dfe30f781d289a123f483d3f15fb5a13ebd77ff61256cac
 xnu/osfmk/mach/arm/vm_param.h|13043|207a7240ab33c4cdd93e1539b08306e510575f61a3c5889411dd9ee5f00beabb
 xnu/osfmk/vm/vm_compressor_backing_store.c|70794|eba86f59716d05ec4912f84e24efae541a0050d7429b43fbab75e1a875517a36
-xnu/pexpert/pexpert/arm64/board_config.h|4521|31a7f1399776ccd58ba93a653ea080fe40ed9b161d869ec9e02a688dc754d455
 xnu/pexpert/pexpert/arm64/Makefile|1237|03465a5e61a07420f0d4631d25e1cd6626698200b6bc13a113aad7ae67907a6b
 xnu/pexpert/pexpert/arm64/SWEET.h|3584|dcfae3115e4e58e910649657f81b8550388f4ac3dd7e8e6c56344453517834d3
+xnu/pexpert/pexpert/arm64/board_config.h|4521|31a7f1399776ccd58ba93a653ea080fe40ed9b161d869ec9e02a688dc754d455
 '
 # ---- END GENERATED: seed pin set ----
 if [ -n "${SEED_PIN_TABLE:-}" ]; then

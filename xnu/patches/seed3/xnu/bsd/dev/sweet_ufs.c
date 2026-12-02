@@ -67,6 +67,7 @@ extern void pandora_touch_init(void);
 extern void pandora_amp_init(void);
 extern void pandora_amp_tas_init(void);
 extern void pandora_selftest_init(void);
+extern void pandora_tap_init(void);
 extern void pandora_adsp_init(void);
 extern void pandora_files_init(void);
 extern void pandora_gpu_init(void);
@@ -1582,6 +1583,8 @@ sweet_ufs_init(void)
 	pandora_amp_tas_init();
 	/* Input self-test, boot-arg pandora_selftest (bsd/dev/pandora_selftest.c). */
 	pandora_selftest_init();
+	/* Optional UI tap script, boot-arg pandora_tap (bsd/dev/pandora_tap.c). */
+	pandora_tap_init();
 	/* Audio DSP bring-up, boot-arg pandora_adsp (bsd/dev/pandora_adsp.c). */
 	pandora_adsp_init();
 	/* Files from the pinned pack into the root file system (bsd/dev/pandora_files.c). */
