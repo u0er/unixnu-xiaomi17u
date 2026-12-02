@@ -139,7 +139,7 @@ SCRIPT_PIN_ROOT='xnu/patches'
 SCRIPT_RW_MATCH='[[ "${MACHINE_CONFIG:-}" == SWEET ]]'
 SCRIPT_RW_REPLACE='[[ "${MACHINE_CONFIG:-}" =~ ^(SWEET|FUXI|PANDORA)$ ]]'
 SCRIPT_PIN_TABLE='
-0001-inject-pandora.sh|2117|94feabc33f9602c28de4dfb5e51e98ca4f33d51d9696eee33dfcf758cb9398a2|94feabc33f9602c28de4dfb5e51e98ca4f33d51d9696eee33dfcf758cb9398a2|0|optional
+0001-inject-pandora.sh|2123|347354de60dc974c15fcda3ae3fa3820a2705e7dc92ef4a40f349cdb89261bca|347354de60dc974c15fcda3ae3fa3820a2705e7dc92ef4a40f349cdb89261bca|0|required
 0002-pandora-machine-config.sh|8695|1315e977bebf710a22a58770b531b983bf685e848a0887e70295831d45e00777|1315e977bebf710a22a58770b531b983bf685e848a0887e70295831d45e00777|0|optional
 0003-v21fix.sh|2590|192e9866cfa921bb1615e7ab8f35f34f25b9085775e92765cf5fefd2753e5489|192e9866cfa921bb1615e7ab8f35f34f25b9085775e92765cf5fefd2753e5489|0|optional
 0004-v24fix.sh|1501|b71b7abd890375cfd6bbba733ecd50a4fcb88ccc5e256911536eb178a95d5f55|b71b7abd890375cfd6bbba733ecd50a4fcb88ccc5e256911536eb178a95d5f55|0|optional
@@ -570,6 +570,78 @@ if [ -d "$ROOT/$SEED_TEXT_ROOT" ]; then
         && ok "P4h seed source modes are non-executable (100644)" \
         || fail "P4h executable seed file(s): $(printf '%s' "$P4H_BAD" | tr '\n' ' ')"
 fi
+
+# ---- P4f seed3-extra tar identity pin (LANE_PATCH_FIXED, 2026-12-02) ----
+# P4e closes seed3/**, but 0001 untars seed3-extra.tar.gz *after* copying the seed,
+# and that archive is the only carrier of bsd/dev/pandora_rmtfs.c. 0707 is the first
+# CHAIN step for that file (pre 59b11cf2), so the tar is a build input no other gate
+# reads: a repack kept every *.patch pin green, passed preflight, and only failed
+# inside macOS when 0707 could not apply. These constants are the bytes v87/v95 were
+# tested with. The member check is separate from the archive hash on purpose: a
+# recompressed tar changes sha256 but not the pre-image the chain consumes, and that
+# difference must be visible rather than collapsed into one opaque mismatch.
+TAR_REL=seed3-extra.tar.gz
+TAR_PIN_SHA256=4997e484e994537e8fc4d5ff9d487a3f58769114ef38cda355a20f4b5003c702
+TAR_PIN_BYTES=16016388
+TAR_PIN_MEMBERS=5218
+TAR_MEMBER=xnu/bsd/dev/pandora_rmtfs.c
+TAR_MEMBER_BLOB=59b11cf2f85fe83f45420c09b81d8cbe3405665c
+TAR_PATH="$ROOT/xnu/patches/$TAR_REL"
+if [ -f "$TAR_PATH" ]; then
+    p4f_out=$(TAR_PATH="$TAR_PATH" \
+              TAR_PIN_SHA256="$TAR_PIN_SHA256" TAR_PIN_BYTES="$TAR_PIN_BYTES" \
+              TAR_PIN_MEMBERS="$TAR_PIN_MEMBERS" TAR_MEMBER="$TAR_MEMBER" \
+              TAR_MEMBER_BLOB="$TAR_MEMBER_BLOB" python3 - <<'PY'
+import hashlib, os, sys, tarfile
+
+path = os.environ["TAR_PATH"]
+want_sha = os.environ["TAR_PIN_SHA256"]
+want_bytes = int(os.environ["TAR_PIN_BYTES"])
+want_members = int(os.environ["TAR_PIN_MEMBERS"])
+member = os.environ["TAR_MEMBER"]
+want_blob = os.environ["TAR_MEMBER_BLOB"]
+
+bad = []
+raw = open(path, "rb").read()
+got = hashlib.sha256(raw).hexdigest()
+if got != want_sha:
+    bad.append("P4f tar sha256=%s, pinned %s" % (got, want_sha))
+if len(raw) != want_bytes:
+    bad.append("P4f tar bytes=%d, pinned %d" % (len(raw), want_bytes))
+try:
+    with tarfile.open(path, "r:gz") as tf:
+        files = [m for m in tf.getmembers() if m.isfile()]
+        if len(files) != want_members:
+            bad.append("P4f tar members=%d, pinned %d" % (len(files), want_members))
+        entry = next((m for m in files if m.name == member), None)
+        if entry is None:
+            bad.append("P4f tar lacks chain input %s" % member)
+        else:
+            data = tf.extractfile(entry).read()
+            h = hashlib.sha1()
+            h.update(b"blob %d\x00" % len(data))
+            h.update(data)
+            if h.hexdigest() != want_blob:
+                bad.append("P4f %s blob=%s, chain pre-image %s"
+                           % (member, h.hexdigest(), want_blob))
+except (tarfile.TarError, OSError) as e:
+    bad.append("P4f tar unreadable: %s" % e)
+for line in bad:
+    print(line)
+sys.exit(1 if bad else 0)
+PY
+)
+    p4f_rc=$?
+    if [ "$p4f_rc" = "0" ]; then
+        ok "P4f $TAR_REL sha256=$TAR_PIN_SHA256 bytes=$TAR_PIN_BYTES members=$TAR_PIN_MEMBERS; $TAR_MEMBER pre-image ok"
+    else
+        [ -z "$p4f_out" ] || while IFS= read -r l; do fail "$l"; done <<< "$p4f_out"
+        [ -n "$p4f_out" ] || fail "P4f tar check produced no verdict ($TAR_REL)"
+    fi
+else
+    fail "P4f missing xnu/patches/$TAR_REL: 0001 untars it and 0707 needs its pandora_rmtfs.c pre-image"
+fi
+# ---- END P4f ----
 
 # ---- P5 retired numbers ----
 

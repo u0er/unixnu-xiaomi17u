@@ -29,7 +29,7 @@ if [ -f "$here/seed3-extra.tar.gz" ]; then
     sed -n 's|^+++ b/||p' "$p"
   done | sort -u | while IFS= read -r target; do
     if [ -f "$target" ]; then
-      case "$target" in *.sh) chmod u+x "$target" ;; *) chmod u-x "$target" ;; esac
+      case "$target" in *.sh|*.py) chmod u+x "$target" ;; *) chmod u-x "$target" ;; esac
     fi
   done
 fi
