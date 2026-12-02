@@ -11,7 +11,8 @@
 #   PATCH_SHA256   expected sha256 of the sorted `sha256sum *.patch` listing (optional)
 #
 # Checks: P1 count · P2 set == manifest · P3 manifest internals · P4 staging set
-#         P5 retired numbers · P6 unified-diff headers · P7 snapshot pins
+#         P4i chain text LF-only · P5 retired numbers · P6 unified-diff headers
+#         P7 snapshot pins
 # Usage: bash ci/patch_preflight.sh [REPO_ROOT]
 set -u
 
@@ -642,6 +643,61 @@ else
     fail "P4f missing xnu/patches/$TAR_REL: 0001 untars it and 0707 needs its pandora_rmtfs.c pre-image"
 fi
 # ---- END P4f ----
+
+# ---- P4i chain text LF-only (LANE_PATCH52, 2026-12-02) ----
+# 0706/0707 shipped 91 CR bytes; `git apply` then treats every context line as
+# different, dxb/build.sh converts the refusal into "Skipping patch" and the job
+# stays green. P3b pins patches and P4c pins scripts, but both are re-pinnable:
+# a CRLF edit followed by a pin regeneration is green by construction. This
+# predicate is byte-level and independent of every pin table. P4g covers seed
+# text only; the chain carriers (*.patch, staging *.sh) were the remaining gap.
+P4I_ROOT="$ROOT/xnu/patches"
+if [ -d "$P4I_ROOT" ]; then
+    p4i_out=$(P4I_ROOT="$P4I_ROOT" python3 - <<'PY'
+import os, pathlib, sys
+root = pathlib.Path(os.environ["P4I_ROOT"])
+bad = []
+checked = 0
+for pattern in ("*.patch", "*.sh"):
+    for p in sorted(root.glob(pattern)):
+        if not p.is_file():
+            continue
+        checked += 1
+        raw = p.read_bytes()
+        n = raw.count(b"\r")
+        if n:
+            line = raw[:raw.index(b"\r")].count(b"\n") + 1
+            bad.append("P4i %s carries %d CR byte(s), first at line %d (git apply would skip the step)"
+                       % (p.name, n, line))
+if checked == 0:
+    bad.append("P4i scanned no *.patch/*.sh under %s" % root)
+print("P4I-CHECKED %d" % checked)
+for b in bad:
+    print(b)
+sys.exit(1 if bad else 0)
+PY
+)
+    p4i_rc=$?
+    p4i_n=$(printf '%s\n' "$p4i_out" | sed -n 's/^P4I-CHECKED //p' | head -1)
+    p4i_want=$(ls -1 "$P4I_ROOT"/*.patch "$P4I_ROOT"/*.sh 2>/dev/null | wc -l | tr -d ' \r')
+    if [ "$p4i_rc" = "0" ]; then
+        [ -n "$p4i_n" ] && [ "$p4i_n" = "$p4i_want" ] \
+            && ok "P4i chain text LF-only: $p4i_n/$p4i_want *.patch + *.sh carry no CR" \
+            || fail "P4i coverage ${p4i_n:-none}/$p4i_want chain files (python scan left the set)"
+    else
+        while IFS= read -r l; do
+            case "$l" in
+                P4I-CHECKED*) ;;
+                "") ;;
+                *) fail "$l" ;;
+            esac
+        done <<< "$p4i_out"
+        [ -n "$p4i_n" ] || fail "P4i check produced no verdict"
+    fi
+else
+    fail "P4i $P4I_ROOT missing"
+fi
+# ---- END P4i ----
 
 # ---- P5 retired numbers ----
 
