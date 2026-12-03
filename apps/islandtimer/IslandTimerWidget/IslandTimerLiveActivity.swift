@@ -3,13 +3,6 @@ import Foundation
 import SwiftUI
 import WidgetKit
 
-@main
-struct IslandTimerWidgetBundle: WidgetBundle {
-    var body: some Widget {
-        IslandTimerLiveActivity()
-    }
-}
-
 struct IslandTimerLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TimerAttributes.self) { context in
