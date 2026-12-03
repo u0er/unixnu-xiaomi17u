@@ -1,0 +1,106 @@
+diff --git a/bsd/dev/pandora_vidc.c b/bsd/dev/pandora_vidc.c
+index ecca4a6..d8bf023 100644
+--- a/bsd/dev/pandora_vidc.c
++++ b/bsd/dev/pandora_vidc.c
+@@ -1790,62 +1790,50 @@ vidc_diag_dump(const char *when)
+     }
+ }
+ 
+-/* 0671: core liveness discriminator (diagnostic only).
++/* 0672: five timed read points around the host->Xtensa doorbell.
+  *
+- * Three steps, each of which the vendor's own success path performs anyway:
+- *   1) 0xA0148=1 (unmask the host->Xtensa doorbell; 0603 already leaves it 1)
+- *      0xA0150=1 (CPU_IC_SOFTINT bit0, the doorbell itself)
+- *   2) 0xA0048=1 (release the core again; idempotent while it is out of reset)
+- *   3) read back the two never-decoded CPU registers 0xA0040/0xA0044 and the
+- *      two TZ wrapper registers 0xC0014/0xC0018
+- * No earlier write is reordered and the publish verdict is not changed: the
+- * caller ignores the return value and still runs the normal TIMEOUT dump.
+- * Host-side classifier: .temp/lane-vidc27/classify0671.py (five shapes).
++ * Timings are relative to the publish TIMEOUT (~3.305 s):
++ *   3.30 s  qtable[0] pre  (expect 0; fill_queues memsets the table)
++ *   3.40 s  0xA0148=1 + 0xA0150=1 (doorbell)
++ *   3.55 s  qtable[0] post (expect 0x00004E5A if the stub ran)
++ *   3.70 s  SMMU fsr/far (same cb as the timeout dump)
++ *   3.90 s  return, caller releases qtable before the 5.17 s window
++ *
++ * The trailing 200 ms delay is the release delay: vidc_release_qtable()
++ * is called by the caller immediately after this returns.
+  */
+ static int
+ vidc_core_liveness_probe(void)
+ {
+-    printf("PANDORA VIDC: 0671 pre  A0040=%08x A0044=%08x C0014=%08x C0018=%08x "
+-           "A004C=%08x C0010=%08x\n",
+-        vidc_rd(0xA0040u), vidc_rd(0xA0044u), vidc_rd(0xC0014u), vidc_rd(0xC0018u),
+-        vidc_rd(R_CPU_QUEUE_TABLE_STAT), vidc_rd(0xC0010u));
++    const uint32_t pre = vidc_qt_rd(0);
++    printf("PANDORA VIDC: 0672 qtable0_pre=%08x\n", pre);
+ 
+-    /* Keep the sequence self-contained even if the 0603 block ever moves:
+-     * the doorbell is only meaningful while H2XSOFTINTEN is set. */
++    delay(90 * 1000);                 /* ~3.40 s */
+     vidc_wr(R_CPU_H2XSOFTINTEN, 1);
+     vidc_wr(R_CPU_SOFTINT, 1);
+     __asm__ volatile ("dsb sy" ::: "memory");
++    printf("PANDORA VIDC: 0672 doorbell A0148=%08x A0150=%08x\n",
++        vidc_rd(R_CPU_H2XSOFTINTEN), vidc_rd(R_CPU_SOFTINT));
+ 
+-    for (unsigned i = 0; i < 1000; i++) {
+-        const uint32_t s = vidc_rd(R_CPU_QUEUE_TABLE_STAT);
+-        if (s) {
+-            printf("PANDORA VIDC: 0671 doorbell hit %u us stat=%08x bit0=%u "
+-                   "bit8=%u bit30=%u C0010=%08x\n", i * 100u, s, s & 1u,
+-                !!(s & (1u << 8)), !!(s & (1u << 30)), vidc_rd(0xC0010u));
+-            return 0;
+-        }
+-        delay(100);
+-    }
+-
+-    vidc_wr(R_CPU_BOOT_CTRL, 1);
+-    __asm__ volatile ("dsb sy" ::: "memory");
++    delay(150 * 1000);                /* ~3.55 s */
++    const uint32_t post = vidc_qt_rd(0);
++    printf("PANDORA VIDC: 0672 qtable0_post=%08x\n", post);
+ 
+-    for (unsigned i = 0; i < 1000; i++) {
+-        const uint32_t s = vidc_rd(R_CPU_QUEUE_TABLE_STAT);
+-        if (s) {
+-            printf("PANDORA VIDC: 0671 re-release hit %u us stat=%08x bit0=%u "
+-                   "bit8=%u bit30=%u C0010=%08x\n", i * 100u, s, s & 1u,
+-                !!(s & (1u << 8)), !!(s & (1u << 30)), vidc_rd(0xC0010u));
+-            return 0;
++    delay(150 * 1000);                /* ~3.70 s */
++    {
++        uint32_t fsr = 0, far = 0, fault_bits = 0;
++        if (vidc_smmu_on) {
++            fsr = vidc_smmu_rd((uint32_t)(vidc_smmu_cb + 0x58));
++            far = vidc_smmu_rd((uint32_t)(vidc_smmu_cb + 0x60));
++            fault_bits = fsr & VIDC_FSR_FAULT;
+         }
+-        delay(100);
++        printf("PANDORA VIDC: 0672 smmu fsr=%08x fault_bits=%08x far=%08x\n",
++            fsr, fault_bits, far);
+     }
+ 
+-    printf("PANDORA VIDC: 0671 post A0040=%08x A0044=%08x A004C=%08x C0010=%08x "
+-           "C0014=%08x C0018=%08x\n",
+-        vidc_rd(0xA0040u), vidc_rd(0xA0044u), vidc_rd(R_CPU_QUEUE_TABLE_STAT),
+-        vidc_rd(0xC0010u), vidc_rd(0xC0014u), vidc_rd(0xC0018u));
+-    return -1;
++    delay(200 * 1000);                /* ~3.90 s */
++    printf("PANDORA VIDC: 0672 releasing qtable at 3900 ms\n");
++    return post == 0x00004E5Au ? 0 : -1;
+ }
+ 
+ /* Publish qtable/SFR to the firmware and release the VPU core.
+@@ -2094,7 +2082,7 @@ vidc_publish_queues(void)
+     printf("PANDORA VIDC: queue table publish TIMEOUT (stat=%08x boot=%08x spare0=%08x)\n",
+         vidc_rd(R_CPU_QUEUE_TABLE_STAT), vidc_rd(R_CPU_BOOT_CTRL),
+         vidc_rd(R_WRAPPER_SPARE_0));
+-    (void)vidc_core_liveness_probe();     /* 0671: read-only discriminator, verdict unchanged */
++    (void)vidc_core_liveness_probe();     /* 0672: five timed read points; trailing delay releases at 3.90 s */
+     vidc_diag_dump("timeout");
+     /* If the core never reports ready, the only way to tell "not executing"
+      * from "executing and stuck" is to read the blocks the core itself would
