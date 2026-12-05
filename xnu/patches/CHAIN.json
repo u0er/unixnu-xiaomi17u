@@ -1,0 +1,785 @@
+{
+ "schema": 1,
+ "generated": "2026-12-06T05:40:16+0800",
+ "generator": "xnu/patches/chain_gate.py write-manifest",
+ "seed": {
+  "tree": "d1b2d1e086c8bc11b1e63b0765fa5836fa1c0a0b",
+  "commit": "HEAD",
+  "repo": "/mnt/c/Users/1/Documents/Codex/2026-10-31/wo-x/.temp/patch-stable14/seed-plus"
+ },
+ "patch_count": 71,
+ "patches": [
+  "0565-pandora-pas-pil-shm.patch",
+  "0569-baseband-qmi-lookup.patch",
+  "0570-camera-payload-gate.patch",
+  "0571-vidc-uc-verify.patch",
+  "0572-island-system.patch",
+  "0573-sweetusb-composite.patch",
+  "0574-sweetfb-fill-scanout.patch",
+  "0575-qmi-probe-wms.patch",
+  "0576-pas-arena-bzero.patch",
+  "0577-hfs-extents-chain.patch",
+  "0578-pas-arena-copy.patch",
+  "0579-sweetusb-carrier.patch",
+  "0580-sweetfb-keep-on.patch",
+  "0581-sweetusb-iap2.patch",
+  "0582-camera-lane94.patch",
+  "0583-pandora-amp-tas-wait.patch",
+  "0584-pas-flush-va.patch",
+  "0586-hfs-truncate-preflight.patch",
+  "0587-wifi-join.patch",
+  "0588-camera7b-lane94-guard.patch",
+  "0589-camera-timeout-watchdog.patch",
+  "0590-camera-wd-independent.patch",
+  "0591-camera-rxcfg-dt19.patch",
+  "0592-pandora-vidc-pll-rcg.patch",
+  "0593-pandora-bt-aseg-ack-retry-probe.patch",
+  "0594-sweetfb-island-bench.patch",
+  "0595-pandora-bt-aseg-resync.patch",
+  "0596-pandora-vidc-pll-cal-l-standby.patch",
+  "0597-baseband-lane7-mpss-marks.patch",
+  "0599-camera-rxcfg-dt2c.patch",
+  "0600-baseband-lane7-part-read-yield.patch",
+  "0601-pandora-bt-rom-liveness.patch",
+  "0602-pandora-bt-map-a-reject-withhold.patch",
+  "0604-camera-rxcfg-dt2a.patch",
+  "0610-sweetusb-iap2-0666.patch",
+  "0620-pandora-bt-map-a-bid-ffff-reset-once.patch",
+  "0622-pandora-bt-stream-first-reset.patch",
+  "0624-pandora-bt-drain-budget-0622b-b.patch",
+  "0625-pandora-bt-drain-window-0622b-c.patch",
+  "0626-pandora-bt-stream-gap-observe.patch",
+  "0627-pandora-bt-freshness-e.patch",
+  "0628-pandora-bt-drop-duplicate-arbitrate.patch",
+  "0629-pandora-bt-route-map-b.patch",
+  "0630-pandora-vidc-xtensa-boot.patch",
+  "0631-pandora-vidc-canoe-preset-120b.patch",
+  "0632-pandora-bt-reset-ack-subcmd3.patch",
+  "0644-nezha-island-18pm-geometry.patch",
+  "0645-camera-rxcfg-vc-sweep.patch",
+  "0646-sweetfb-scanout-flush.patch",
+  "0647-pandora-gpu-postflush.patch",
+  "0648-pandora-scanout-bgra-format.patch",
+  "0650-pandora-qseed-xrgb-default.patch",
+  "0651-camera-rdi0-buf-done-bit.patch",
+  "0654-pandora-qseed-rot-probe.patch",
+  "0655-pandora-scanout-default-off.patch",
+  "0656-pandora-vidc-qhdr-pack-and-diag.patch",
+  "0674-sweetusb-composite-iad.patch",
+  "0675-sweetusb-ncm-personality-iad.patch",
+  "0676-sweetusb-dwc3-txfifo.patch",
+  "0677-pandora-bt-route-0x19-fire-and-forget.patch",
+  "0678-sweetusb-rx-rearm-setconfig.patch",
+  "0679-pandora-bt-route-0x19-quiet-open.patch",
+  "0680-sweetusb-rx-rearm-completion.patch",
+  "0681-sweetusb-rx-rearm-force-pending.patch",
+  "0682-sweetusb-rx-rearm-clear-after-arm.patch",
+  "0683-sweetfb-tear-check-and-fill-inval.patch",
+  "0684-iokit-unstub-matching-inband.patch",
+  "0690-pandora-bt-hci-probe.patch",
+  "0706-pl-flush-bounded.patch",
+  "0707-pandora-ipa-gaps.patch",
+  "0720-sweetusb-ncm-xfer.patch"
+ ],
+ "no_index": [
+  "0565-pandora-pas-pil-shm.patch",
+  "0570-camera-payload-gate.patch",
+  "0576-pas-arena-bzero.patch",
+  "0578-pas-arena-copy.patch",
+  "0582-camera-lane94.patch",
+  "0584-pas-flush-va.patch",
+  "0597-baseband-lane7-mpss-marks.patch",
+  "0600-baseband-lane7-part-read-yield.patch",
+  "0622-pandora-bt-stream-first-reset.patch",
+  "0624-pandora-bt-drain-budget-0622b-b.patch",
+  "0630-pandora-vidc-xtensa-boot.patch",
+  "0631-pandora-vidc-canoe-preset-120b.patch",
+  "0632-pandora-bt-reset-ack-subcmd3.patch",
+  "0677-pandora-bt-route-0x19-fire-and-forget.patch",
+  "0679-pandora-bt-route-0x19-quiet-open.patch"
+ ],
+ "files": [
+  {
+   "file": "bsd/dev/pandora_amp_tas.c",
+   "terminal": "f70aba8c33d311bfa7bfae98d2ebec0fb5e0618e",
+   "steps": [
+    {
+     "patch": "0583-pandora-amp-tas-wait.patch",
+     "pre": "14e1ec5270f628f0648e9fc4711b1f080c459061",
+     "post": "f70aba8c33d311bfa7bfae98d2ebec0fb5e0618e",
+     "declared": "14e1ec5..f70aba8",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bsd/dev/pandora_bt.c",
+   "terminal": "94d7d3e637cd6154272a4f2698e216b34d5ff78c",
+   "steps": [
+    {
+     "patch": "0593-pandora-bt-aseg-ack-retry-probe.patch",
+     "pre": "a31553bf73467b642c8adca98b2b35aa403173ee",
+     "post": "c0773ae74a7626e32235c3839dc120dec7a3e23e",
+     "declared": "a31553b..c0773ae",
+     "ok": true
+    },
+    {
+     "patch": "0595-pandora-bt-aseg-resync.patch",
+     "pre": "c0773ae74a7626e32235c3839dc120dec7a3e23e",
+     "post": "630028baaaf8642c724878352a2f9047d1b98155",
+     "declared": "c0773ae..630028b",
+     "ok": true
+    },
+    {
+     "patch": "0601-pandora-bt-rom-liveness.patch",
+     "pre": "630028baaaf8642c724878352a2f9047d1b98155",
+     "post": "5346d53ff92e957148962040e3319bbf31f7ec0a",
+     "declared": "630028b..5346d53",
+     "ok": true
+    },
+    {
+     "patch": "0602-pandora-bt-map-a-reject-withhold.patch",
+     "pre": "5346d53ff92e957148962040e3319bbf31f7ec0a",
+     "post": "37354f542aa58c9dd5925f483ff711eebcc04c00",
+     "declared": "5346d53..37354f5",
+     "ok": true
+    },
+    {
+     "patch": "0620-pandora-bt-map-a-bid-ffff-reset-once.patch",
+     "pre": "37354f542aa58c9dd5925f483ff711eebcc04c00",
+     "post": "253607c37931d7e0e25547175473beb508f8cab0",
+     "declared": "37354f5..253607c",
+     "ok": true
+    },
+    {
+     "patch": "0622-pandora-bt-stream-first-reset.patch",
+     "pre": "253607c37931d7e0e25547175473beb508f8cab0",
+     "post": "e88941a060eb84534fdeaaf72b7a8dfce01b53bd"
+    },
+    {
+     "patch": "0624-pandora-bt-drain-budget-0622b-b.patch",
+     "pre": "e88941a060eb84534fdeaaf72b7a8dfce01b53bd",
+     "post": "922d9b132274715d456a81a21eaf2dce41ca4abe"
+    },
+    {
+     "patch": "0625-pandora-bt-drain-window-0622b-c.patch",
+     "pre": "922d9b132274715d456a81a21eaf2dce41ca4abe",
+     "post": "f382f0917e6f909169204fa27e06ae02f5bafc70",
+     "declared": "922d9b1..f382f09",
+     "ok": true
+    },
+    {
+     "patch": "0626-pandora-bt-stream-gap-observe.patch",
+     "pre": "f382f0917e6f909169204fa27e06ae02f5bafc70",
+     "post": "ba9bfce49e4016173fd462228eb5ba9cb5612a20",
+     "declared": "f382f09..ba9bfce",
+     "ok": true
+    },
+    {
+     "patch": "0627-pandora-bt-freshness-e.patch",
+     "pre": "ba9bfce49e4016173fd462228eb5ba9cb5612a20",
+     "post": "47e4d2c7a800212fd580fb2a63f0eeef4c515314",
+     "declared": "ba9bfce..47e4d2c",
+     "ok": true
+    },
+    {
+     "patch": "0628-pandora-bt-drop-duplicate-arbitrate.patch",
+     "pre": "47e4d2c7a800212fd580fb2a63f0eeef4c515314",
+     "post": "b31d3b21371b09504daba120683f130ec2713d50",
+     "declared": "47e4d2c..b31d3b2",
+     "ok": true
+    },
+    {
+     "patch": "0629-pandora-bt-route-map-b.patch",
+     "pre": "b31d3b21371b09504daba120683f130ec2713d50",
+     "post": "aaf3359549a6187a3c62569fccbddf4df31985aa",
+     "declared": "b31d3b2..aaf3359",
+     "ok": true
+    },
+    {
+     "patch": "0632-pandora-bt-reset-ack-subcmd3.patch",
+     "pre": "aaf3359549a6187a3c62569fccbddf4df31985aa",
+     "post": "be352ad7bf50c67a19a113c96a24186706e45389"
+    },
+    {
+     "patch": "0677-pandora-bt-route-0x19-fire-and-forget.patch",
+     "pre": "be352ad7bf50c67a19a113c96a24186706e45389",
+     "post": "038bb379341f7a2750859c0a054fc498e92fb338"
+    },
+    {
+     "patch": "0679-pandora-bt-route-0x19-quiet-open.patch",
+     "pre": "038bb379341f7a2750859c0a054fc498e92fb338",
+     "post": "0bc76a50212c883d59ed73ea3b311e1f026435db"
+    },
+    {
+     "patch": "0690-pandora-bt-hci-probe.patch",
+     "pre": "0bc76a50212c883d59ed73ea3b311e1f026435db",
+     "post": "94d7d3e637cd6154272a4f2698e216b34d5ff78c",
+     "declared": "0bc76a5..94d7d3e",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bsd/dev/pandora_camera.c",
+   "terminal": "95a63d7b8d0037c5c6ab81bec2d6f237c589f02e",
+   "steps": [
+    {
+     "patch": "0570-camera-payload-gate.patch",
+     "pre": "ced06c3370d5702510cee2035f5d61888817b1fc",
+     "post": "9bb24c58a34af789d3e13668d05416d0ca11db9c"
+    },
+    {
+     "patch": "0582-camera-lane94.patch",
+     "pre": "9bb24c58a34af789d3e13668d05416d0ca11db9c",
+     "post": "e88eadb76bce0446b203d69ce66993ea161ef67d"
+    },
+    {
+     "patch": "0588-camera7b-lane94-guard.patch",
+     "pre": "e88eadb76bce0446b203d69ce66993ea161ef67d",
+     "post": "93f57ddf96e31cd24a56ef67446c6caf14816100",
+     "declared": "e88eadb..93f57dd",
+     "ok": true
+    },
+    {
+     "patch": "0589-camera-timeout-watchdog.patch",
+     "pre": "93f57ddf96e31cd24a56ef67446c6caf14816100",
+     "post": "4588203ea4c00e63da9a6e15b7d08ad8bc7522da",
+     "declared": "93f57dd..4588203",
+     "ok": true
+    },
+    {
+     "patch": "0590-camera-wd-independent.patch",
+     "pre": "4588203ea4c00e63da9a6e15b7d08ad8bc7522da",
+     "post": "791aa9ab3c6011a741c4ea864299888084324caf",
+     "declared": "4588203..791aa9a",
+     "ok": true
+    },
+    {
+     "patch": "0591-camera-rxcfg-dt19.patch",
+     "pre": "791aa9ab3c6011a741c4ea864299888084324caf",
+     "post": "f0385f9f43ce7a7521188e6b02d76e137688bd64",
+     "declared": "791aa9a..f0385f9",
+     "ok": true
+    },
+    {
+     "patch": "0599-camera-rxcfg-dt2c.patch",
+     "pre": "f0385f9f43ce7a7521188e6b02d76e137688bd64",
+     "post": "f27437d0fe924a6a8a60490e9b3c13b3703564f9",
+     "declared": "f0385f9..f27437d",
+     "ok": true
+    },
+    {
+     "patch": "0604-camera-rxcfg-dt2a.patch",
+     "pre": "f27437d0fe924a6a8a60490e9b3c13b3703564f9",
+     "post": "b5f071514b4bfb3666aa18fe07b1c340404dc258",
+     "declared": "f27437d..b5f0715",
+     "ok": true
+    },
+    {
+     "patch": "0645-camera-rxcfg-vc-sweep.patch",
+     "pre": "b5f071514b4bfb3666aa18fe07b1c340404dc258",
+     "post": "9fb1164826b73d77e2ab172215df40e38f142d64",
+     "declared": "b5f071514b4b..9fb1164826b7",
+     "ok": true
+    },
+    {
+     "patch": "0651-camera-rdi0-buf-done-bit.patch",
+     "pre": "9fb1164826b73d77e2ab172215df40e38f142d64",
+     "post": "95a63d7b8d0037c5c6ab81bec2d6f237c589f02e",
+     "declared": "9fb1164..95a63d7",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bsd/dev/pandora_cell.c",
+   "terminal": "d71be486928e462eed2921028cb0b916bf57c158",
+   "steps": [
+    {
+     "patch": "0569-baseband-qmi-lookup.patch",
+     "pre": "a57af1c85f2670c053898cc967d869b66b48edc3",
+     "post": "5b5a87f08719f3d6c15e8faba6fc20be34cde6e4",
+     "declared": "a57af1c..5b5a87f",
+     "ok": true
+    },
+    {
+     "patch": "0575-qmi-probe-wms.patch",
+     "pre": "5b5a87f08719f3d6c15e8faba6fc20be34cde6e4",
+     "post": "d71be486928e462eed2921028cb0b916bf57c158",
+     "declared": "5b5a87f..d71be48",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bsd/dev/pandora_cell.h",
+   "terminal": "1cc20e3d0bba4228333b2d9e37538502403ade20",
+   "steps": [
+    {
+     "patch": "0569-baseband-qmi-lookup.patch",
+     "pre": "1fd2132f25b5727941ec517b779d1345f3aadd4b",
+     "post": "1cc20e3d0bba4228333b2d9e37538502403ade20",
+     "declared": "1fd2132..1cc20e3",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bsd/dev/pandora_dpu.c",
+   "terminal": "0a1860f44837017c60a86adbae5e2b9c0334ca00",
+   "steps": [
+    {
+     "patch": "0648-pandora-scanout-bgra-format.patch",
+     "pre": "1811c746a09a996bf810253f27093b90a4fc0e76",
+     "post": "837a91b590db14aef75544a30b53b157ef54a1f8",
+     "declared": "1811c74..837a91b",
+     "ok": true
+    },
+    {
+     "patch": "0650-pandora-qseed-xrgb-default.patch",
+     "pre": "837a91b590db14aef75544a30b53b157ef54a1f8",
+     "post": "d26762c3e9752e1cb12078438f7bef80173b8810",
+     "declared": "837a91b..d26762c",
+     "ok": true
+    },
+    {
+     "patch": "0654-pandora-qseed-rot-probe.patch",
+     "pre": "d26762c3e9752e1cb12078438f7bef80173b8810",
+     "post": "75e043b0c6fef3c301e76e71dbe05994d117af5c",
+     "declared": "d26762c..75e043b",
+     "ok": true
+    },
+    {
+     "patch": "0655-pandora-scanout-default-off.patch",
+     "pre": "75e043b0c6fef3c301e76e71dbe05994d117af5c",
+     "post": "d60a07f1a8e2a238b156b6cdb8a6c566dd3fd095",
+     "declared": "75e043b..d60a07f",
+     "ok": true
+    },
+    {
+     "patch": "0683-sweetfb-tear-check-and-fill-inval.patch",
+     "pre": "d60a07f1a8e2a238b156b6cdb8a6c566dd3fd095",
+     "post": "0a1860f44837017c60a86adbae5e2b9c0334ca00",
+     "declared": "d60a07f..0a1860f",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bsd/dev/pandora_gpu.c",
+   "terminal": "406425bfb0df0ad6413627581792ddd143494598",
+   "steps": [
+    {
+     "patch": "0647-pandora-gpu-postflush.patch",
+     "pre": "ae76e1b4fb58f1ab05984440a7aac54183695f59",
+     "post": "406425bfb0df0ad6413627581792ddd143494598",
+     "declared": "ae76e1b..406425b",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bsd/dev/pandora_mpss.c",
+   "terminal": "de112ddb97c2b7431a4eba155bb6e48595eba70b",
+   "steps": [
+    {
+     "patch": "0569-baseband-qmi-lookup.patch",
+     "pre": "96c1ef8f2695f7fe409394818f823fb40df2f32a",
+     "post": "8d27033e43abdc73fd3c42fc20ed29c7040c6447",
+     "declared": "96c1ef8..8d27033",
+     "ok": true
+    },
+    {
+     "patch": "0597-baseband-lane7-mpss-marks.patch",
+     "pre": "8d27033e43abdc73fd3c42fc20ed29c7040c6447",
+     "post": "7f09d96198a68e9ae533187936a1e73227e4bf12"
+    },
+    {
+     "patch": "0707-pandora-ipa-gaps.patch",
+     "pre": "7f09d96198a68e9ae533187936a1e73227e4bf12",
+     "post": "de112ddb97c2b7431a4eba155bb6e48595eba70b",
+     "declared": "7f09d961..de112ddb",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bsd/dev/pandora_pas.c",
+   "terminal": "c851633b666fcec4d197541753205c7887ec0096",
+   "steps": [
+    {
+     "patch": "0565-pandora-pas-pil-shm.patch",
+     "pre": "f2c1e8ccf7883bb770cbd85d0063adb13074b8df",
+     "post": "b759a4fd1cd2b546eb76f9b96647eedefd477e3c"
+    },
+    {
+     "patch": "0576-pas-arena-bzero.patch",
+     "pre": "b759a4fd1cd2b546eb76f9b96647eedefd477e3c",
+     "post": "00b40bf803eb6ce3c57a8feb666eb1f085d6b641"
+    },
+    {
+     "patch": "0578-pas-arena-copy.patch",
+     "pre": "00b40bf803eb6ce3c57a8feb666eb1f085d6b641",
+     "post": "1c257a5df2a21b3d17c36ec7b1116b7cacbbe654"
+    },
+    {
+     "patch": "0584-pas-flush-va.patch",
+     "pre": "1c257a5df2a21b3d17c36ec7b1116b7cacbbe654",
+     "post": "c851633b666fcec4d197541753205c7887ec0096"
+    }
+   ]
+  },
+  {
+   "file": "bsd/dev/pandora_rmtfs.c",
+   "terminal": "b97082dab07e59e71dfd094a0e9457467347a166",
+   "steps": [
+    {
+     "patch": "0707-pandora-ipa-gaps.patch",
+     "pre": "59b11cf2f85fe83f45420c09b81d8cbe3405665c",
+     "post": "b97082dab07e59e71dfd094a0e9457467347a166",
+     "declared": "59b11cf..b97082da",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bsd/dev/pandora_vidc.c",
+   "terminal": "adc162049a0413fbcec991359d47a38915032153",
+   "steps": [
+    {
+     "patch": "0571-vidc-uc-verify.patch",
+     "pre": "b1c3e837021965015441dfb1554d8e0a12f5f627",
+     "post": "4cba981742693b3e148a67ad38cffda8690bcf04",
+     "declared": "b1c3e83..4cba981",
+     "ok": true
+    },
+    {
+     "patch": "0592-pandora-vidc-pll-rcg.patch",
+     "pre": "4cba981742693b3e148a67ad38cffda8690bcf04",
+     "post": "d7ccada140cabd0240bd6ab4df0fb0ebc5fd0936",
+     "declared": "4cba981..d7ccada",
+     "ok": true
+    },
+    {
+     "patch": "0596-pandora-vidc-pll-cal-l-standby.patch",
+     "pre": "d7ccada140cabd0240bd6ab4df0fb0ebc5fd0936",
+     "post": "3c7a30b7d57f2c61b7ad3f37c47d664fe6700f54",
+     "declared": "d7ccada..3c7a30b",
+     "ok": true
+    },
+    {
+     "patch": "0630-pandora-vidc-xtensa-boot.patch",
+     "pre": "3c7a30b7d57f2c61b7ad3f37c47d664fe6700f54",
+     "post": "c34ee0d815a26c66da13ab2fac70a0a04278b802"
+    },
+    {
+     "patch": "0631-pandora-vidc-canoe-preset-120b.patch",
+     "pre": "c34ee0d815a26c66da13ab2fac70a0a04278b802",
+     "post": "26eef1fbe72691ae30857bd20c0a36fbd1d579df"
+    },
+    {
+     "patch": "0656-pandora-vidc-qhdr-pack-and-diag.patch",
+     "pre": "26eef1fbe72691ae30857bd20c0a36fbd1d579df",
+     "post": "adc162049a0413fbcec991359d47a38915032153",
+     "declared": "26eef1f..adc1620",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bsd/dev/pandora_wifi.c",
+   "terminal": "b50c424765d816b94a0b46e0b3003bc8f9073fc3",
+   "steps": [
+    {
+     "patch": "0587-wifi-join.patch",
+     "pre": "3d4757c90b18d51b7aa776cd7b78e7e99d17a5fd",
+     "post": "b50c424765d816b94a0b46e0b3003bc8f9073fc3",
+     "declared": "3d4757c..b50c424",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bsd/dev/sweet_ufs.c",
+   "terminal": "d73b55aff780f2b3d8100a3588aa8adc6a505c26",
+   "steps": [
+    {
+     "patch": "0589-camera-timeout-watchdog.patch",
+     "pre": "b8756848bcfbf216d6146c78b8a1d77571c15d14",
+     "post": "69fb54cc6b55f22c2a125711f458e3da09e1ac1a",
+     "declared": "b875684..69fb54c",
+     "ok": true
+    },
+    {
+     "patch": "0600-baseband-lane7-part-read-yield.patch",
+     "pre": "69fb54cc6b55f22c2a125711f458e3da09e1ac1a",
+     "post": "3ba1d919b8e93cd21e500ce3814dc7792de335b9"
+    },
+    {
+     "patch": "0706-pl-flush-bounded.patch",
+     "pre": "3ba1d919b8e93cd21e500ce3814dc7792de335b9",
+     "post": "d73b55aff780f2b3d8100a3588aa8adc6a505c26",
+     "declared": "3ba1d919..d73b55af",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bsd/dev/sweet_usb.c",
+   "terminal": "e9a65ef79e6b1f9c96e507121e67114b82c60995",
+   "steps": [
+    {
+     "patch": "0573-sweetusb-composite.patch",
+     "pre": "77df04fa5f1981b791609155943f02c7cf81bffb",
+     "post": "c752e12acd4ebc9d5c3d465c226bda08c9ef5f9b",
+     "declared": "77df04f..c752e12",
+     "ok": true
+    },
+    {
+     "patch": "0579-sweetusb-carrier.patch",
+     "pre": "c752e12acd4ebc9d5c3d465c226bda08c9ef5f9b",
+     "post": "b891bf337633d2640843007ee2b113c4bce84fbf",
+     "declared": "c752e12..b891bf3",
+     "ok": true
+    },
+    {
+     "patch": "0581-sweetusb-iap2.patch",
+     "pre": "b891bf337633d2640843007ee2b113c4bce84fbf",
+     "post": "3ad14e684b3d587e53e8dd682f2489412ab5cb4c",
+     "declared": "b891bf3..3ad14e6",
+     "ok": true
+    },
+    {
+     "patch": "0610-sweetusb-iap2-0666.patch",
+     "pre": "3ad14e684b3d587e53e8dd682f2489412ab5cb4c",
+     "post": "64d3efad007b976660dc7e2b0345f1dd148e5de8",
+     "declared": "3ad14e6..64d3efa",
+     "ok": true
+    },
+    {
+     "patch": "0674-sweetusb-composite-iad.patch",
+     "pre": "64d3efad007b976660dc7e2b0345f1dd148e5de8",
+     "post": "bef37cc0da26cdd83db81e7cfc37197b6d76da85",
+     "declared": "64d3efa..bef37cc",
+     "ok": true
+    },
+    {
+     "patch": "0675-sweetusb-ncm-personality-iad.patch",
+     "pre": "bef37cc0da26cdd83db81e7cfc37197b6d76da85",
+     "post": "e3d9ce7f877b69ac8f90adfe7b7859f9ae69821f",
+     "declared": "bef37cc..e3d9ce7",
+     "ok": true
+    },
+    {
+     "patch": "0676-sweetusb-dwc3-txfifo.patch",
+     "pre": "e3d9ce7f877b69ac8f90adfe7b7859f9ae69821f",
+     "post": "d14c140b9026fda721269f8694b0613ca617979a",
+     "declared": "e3d9ce7..d14c140",
+     "ok": true
+    },
+    {
+     "patch": "0678-sweetusb-rx-rearm-setconfig.patch",
+     "pre": "d14c140b9026fda721269f8694b0613ca617979a",
+     "post": "99cc598507649e98f8314dfa6d58dd450458d321",
+     "declared": "d14c140..99cc598",
+     "ok": true
+    },
+    {
+     "patch": "0680-sweetusb-rx-rearm-completion.patch",
+     "pre": "99cc598507649e98f8314dfa6d58dd450458d321",
+     "post": "9b9dd10cff193ee3308af34448014eb5d28b14d8",
+     "declared": "99cc598..9b9dd10",
+     "ok": true
+    },
+    {
+     "patch": "0681-sweetusb-rx-rearm-force-pending.patch",
+     "pre": "9b9dd10cff193ee3308af34448014eb5d28b14d8",
+     "post": "47082a3afe88a7aecd751ffe1b941b4b0c61ceb1",
+     "declared": "9b9dd10..47082a3",
+     "ok": true
+    },
+    {
+     "patch": "0682-sweetusb-rx-rearm-clear-after-arm.patch",
+     "pre": "47082a3afe88a7aecd751ffe1b941b4b0c61ceb1",
+     "post": "0129236570e2b9a14e77ea801267672d2c5fac9c",
+     "declared": "47082a3..0129236",
+     "ok": true
+    },
+    {
+     "patch": "0720-sweetusb-ncm-xfer.patch",
+     "pre": "0129236570e2b9a14e77ea801267672d2c5fac9c",
+     "post": "e9a65ef79e6b1f9c96e507121e67114b82c60995",
+     "declared": "0129236570e2..e9a65ef79e6b",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bsd/sweet_hfs/core/FileExtentMapping.c",
+   "terminal": "7a296d971004984aef301af1535b967b0e59abe7",
+   "steps": [
+    {
+     "patch": "0577-hfs-extents-chain.patch",
+     "pre": "4401f14f1cab42c7616aa8fd4b3dd7a37b61d22b",
+     "post": "675615a8193965d7dfb040a594f75a92178b0566",
+     "declared": "4401f14..675615a",
+     "ok": true
+    },
+    {
+     "patch": "0586-hfs-truncate-preflight.patch",
+     "pre": "675615a8193965d7dfb040a594f75a92178b0566",
+     "post": "7a296d971004984aef301af1535b967b0e59abe7",
+     "declared": "675615a..7a296d9",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "iokit/Kernel/IOUserClient.cpp",
+   "terminal": "14c7c73013b235ffc38af216b08abfa1b04a0ec0",
+   "steps": [
+    {
+     "patch": "0684-iokit-unstub-matching-inband.patch",
+     "pre": "163fce1877fa18d26aad237d5dc776c39af79c84",
+     "post": "14c7c73013b235ffc38af216b08abfa1b04a0ec0",
+     "declared": "163fce1..14c7c73",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "iokit/Kernel/arm/SweetFramebuffer.cpp",
+   "terminal": "5d8e4e8aea61a34b125ef06dbdb5eb41f35e21c4",
+   "steps": [
+    {
+     "patch": "0572-island-system.patch",
+     "pre": "b7bbf39aa53c934072b1f60650f37cf3656d06bc",
+     "post": "fa1a753e602aa7c2866b140e0fe692c16442cb5f",
+     "declared": "b7bbf39..fa1a753",
+     "ok": true
+    },
+    {
+     "patch": "0574-sweetfb-fill-scanout.patch",
+     "pre": "fa1a753e602aa7c2866b140e0fe692c16442cb5f",
+     "post": "34577cdcb248339f9e930e62702eade6b5f4b6e9",
+     "declared": "fa1a753..34577cd",
+     "ok": true
+    },
+    {
+     "patch": "0580-sweetfb-keep-on.patch",
+     "pre": "34577cdcb248339f9e930e62702eade6b5f4b6e9",
+     "post": "2b0bdf4617dea7cd03f7e84c94237f7344aa6c2a",
+     "declared": "34577cd..2b0bdf4",
+     "ok": true
+    },
+    {
+     "patch": "0594-sweetfb-island-bench.patch",
+     "pre": "2b0bdf4617dea7cd03f7e84c94237f7344aa6c2a",
+     "post": "a0a90df86989fa08682fc78387ffec28a2d88e64",
+     "declared": "2b0bdf4..a0a90df",
+     "ok": true
+    },
+    {
+     "patch": "0644-nezha-island-18pm-geometry.patch",
+     "pre": "a0a90df86989fa08682fc78387ffec28a2d88e64",
+     "post": "0a8cdd4afb8693bc5cebe37bfefec4e58d1e0eca",
+     "declared": "a0a90df..0a8cdd4a",
+     "ok": true
+    },
+    {
+     "patch": "0646-sweetfb-scanout-flush.patch",
+     "pre": "0a8cdd4afb8693bc5cebe37bfefec4e58d1e0eca",
+     "post": "550aabd0d8ded3fb099ab0a28df1cfc69eedf696",
+     "declared": "0a8cdd4..550aabd",
+     "ok": true
+    },
+    {
+     "patch": "0683-sweetfb-tear-check-and-fill-inval.patch",
+     "pre": "550aabd0d8ded3fb099ab0a28df1cfc69eedf696",
+     "post": "5d8e4e8aea61a34b125ef06dbdb5eb41f35e21c4",
+     "declared": "550aabd..5d8e4e8",
+     "ok": true
+    }
+   ]
+  }
+ ],
+ "index_steps": 61,
+ "index_ok": 61,
+ "allow_skip": [],
+ "promotions": [],
+ "pending": [],
+ "sha256": {
+  "0565-pandora-pas-pil-shm.patch": "f2355c7f282756092553a1a43ba7f2a906defc0b6a00f7fc658d42911703f6fb",
+  "0569-baseband-qmi-lookup.patch": "95d74e5ffc9571a872f65099b982cb52b775083e3e219f45aedb01d2478b78b6",
+  "0570-camera-payload-gate.patch": "3cb84f78a626e973e37313ca08e28de106e45385a14c70033c04d9cafc391805",
+  "0571-vidc-uc-verify.patch": "b6a6e135dbc5ff4afdd1fd26dfee77e16d64929c8038375b59c5e84dd1a3b8ce",
+  "0572-island-system.patch": "2a253c9682162aaab7a84741185f92573b681bbbb8d88d4769bba018f1404b4c",
+  "0573-sweetusb-composite.patch": "60d75564a8ad2af5b8670e65dde9fcede24395f1ab6d5cbe97a824bdadac4e43",
+  "0574-sweetfb-fill-scanout.patch": "e2e34c3581c53845e94f3f1eca4376d4e80dc57882f33919fe8313e47a83d7f5",
+  "0575-qmi-probe-wms.patch": "b292b03a350fb7f37eb4aa0169faef4c1dde0a2a62f645af6384df8df2bf5e4d",
+  "0576-pas-arena-bzero.patch": "b1097d0068fc6621ed2aa27e83b2a7a1ca77ee57519a45f8e936760b22eda112",
+  "0577-hfs-extents-chain.patch": "1f2396ef4b5f7ec3c1a64adbf74afe4011040551bd040a5179d7d2c13447bd1d",
+  "0578-pas-arena-copy.patch": "4a215498f1d383cafb055ea988b563a93a7f5623debc1c26b9b900fbab942f03",
+  "0579-sweetusb-carrier.patch": "6df5f18c3c6183cd98c0960f2cdc81e0ba2f27ea34255e00f851c1aa0f651070",
+  "0580-sweetfb-keep-on.patch": "cc15e97fda9e0c843c4d41733934de5789cb7b56daf349ae42358851edeee3cd",
+  "0581-sweetusb-iap2.patch": "332265be85938a53e49b6972dfc36990e45cf4f585f54caa79ec103f0b60c41e",
+  "0582-camera-lane94.patch": "ea202b6353fc403b9c9ed1e686a8f92318c83688fc8dfe3dc58b0f1f36917fb0",
+  "0583-pandora-amp-tas-wait.patch": "bf2f310c7549bc79ec0d936160d94407a224e416c45bc6c9b280c06d7a6d9255",
+  "0584-pas-flush-va.patch": "53fc005b8b9d464971fdf740646d8f9d0239d113e6a33fb8fb738026d7b4bae2",
+  "0586-hfs-truncate-preflight.patch": "f06d668c6b672c525e8d00bc3f868ebf17144686c2164dab13c1178451ecc757",
+  "0587-wifi-join.patch": "af29fb8ab9c5f4ef5529f9887614987307b95a442a5a2bc4b952043d748c72fa",
+  "0588-camera7b-lane94-guard.patch": "4cc9b066fedf27e9016ae2b0c47365b2eb2230183f7db9a4d29a1f53ec70e433",
+  "0589-camera-timeout-watchdog.patch": "11f5756e87857dda5d214c142a91d918e001929986f7fd2ef1a4d7b5a6ad5ab6",
+  "0590-camera-wd-independent.patch": "791a013b6389fafb97238482363032483cdf5b6ca6dc7fdfa4a4fd329563bceb",
+  "0591-camera-rxcfg-dt19.patch": "d850b788d6353182d5e5f782f773bbe84e688b7ef0f39235f139672a51672bfe",
+  "0592-pandora-vidc-pll-rcg.patch": "c063e2f4a0fba78a31a79bf34adfa7c0e141a4a4ce83b4f2cf5b921638a3ff24",
+  "0593-pandora-bt-aseg-ack-retry-probe.patch": "827568e066d810e7d2c7b261a1d9cb9b94c937d689667686ca3f69f1e1aa3f40",
+  "0594-sweetfb-island-bench.patch": "db875848cbbe8fc9caacc530ee43b9da5dbe173fb2519fa2b4a7a8270d6bbbd6",
+  "0595-pandora-bt-aseg-resync.patch": "b2086ab0052c26dff363bea66bfd6a20d554c0365de79b6d3689724d978bf463",
+  "0596-pandora-vidc-pll-cal-l-standby.patch": "f973b05951f80c955f1b84fc6c28d344f3ea203422e44366adca2b57aa3f38d7",
+  "0597-baseband-lane7-mpss-marks.patch": "66b8d63609a97347039c7d7ea146ed38f4393cf6bd08991977efa3a5a44351d1",
+  "0599-camera-rxcfg-dt2c.patch": "59c23f0a395fa9d1d63eb400c1e23b33596f71728266e71dd0918987b7a94da5",
+  "0600-baseband-lane7-part-read-yield.patch": "7a9e9c473ccd8f038edf83f7e2efc924813504f7dcb018cbbec23e68d1bb2e76",
+  "0601-pandora-bt-rom-liveness.patch": "d8580c509159b467247a409d040fef5d45ad8db4208e2494fe004db656d2af8c",
+  "0602-pandora-bt-map-a-reject-withhold.patch": "11821de31f2fed61053e134cd409d277ef5acbb73a865fe30037cc6b432bef95",
+  "0604-camera-rxcfg-dt2a.patch": "0d7e26a48920b59bd1ca6f79ea88c3b2a78a53a2f5762f449660506cc3052c69",
+  "0610-sweetusb-iap2-0666.patch": "e5b8cee248cbaae9dbf5ec53013dfbc619a16ec505fcb3049862de65cf5605f2",
+  "0620-pandora-bt-map-a-bid-ffff-reset-once.patch": "c58a3083a3bda775df55535d4941afef94874e522c814c3693297922a8b3a1a1",
+  "0622-pandora-bt-stream-first-reset.patch": "95a3fe32dc2a5f21f68836148609886b072cc4724022d3ecce6e0bcb131f98ca",
+  "0624-pandora-bt-drain-budget-0622b-b.patch": "153e4940b6ae704488482124ce43fc4c0000e31396e610ceb86df3ca62e2d107",
+  "0625-pandora-bt-drain-window-0622b-c.patch": "57ac6cfdc49b2966d98e8f13925d07d78cdc60d0abf1f7ded97d907322b01bd1",
+  "0626-pandora-bt-stream-gap-observe.patch": "1044bb3345bf83ec60b97f31a4968c9c8fa89ee4036c2d320f16900ee4504406",
+  "0627-pandora-bt-freshness-e.patch": "35369df258acc3b3aa746ad3c8666e9b62987025a1d026457a30e7c9f35e7f12",
+  "0628-pandora-bt-drop-duplicate-arbitrate.patch": "50d4ea8ee0bf246cb298c6bc5862c3ac2eeb6ea6f71acccb839597458179382a",
+  "0629-pandora-bt-route-map-b.patch": "7bbb4479f0892503be9648fcaead8b5f991bdb5de13e108bef2fed7f9787d1b1",
+  "0630-pandora-vidc-xtensa-boot.patch": "add9729302486dc76327de232df232a65169273072a4d8be77028df55692668a",
+  "0631-pandora-vidc-canoe-preset-120b.patch": "12696aed0f8226362414895552c297f4b12dfeb5eef5b0745679e11b94400218",
+  "0632-pandora-bt-reset-ack-subcmd3.patch": "2cbfe25e1db362694b347aa95b4f305d2fba9ed62a823572f4127bc93972bb8d",
+  "0644-nezha-island-18pm-geometry.patch": "bbf6e8b91970b0a050c6792c53e4c2b8b95dcdd06100e465f4bc682a49f47631",
+  "0645-camera-rxcfg-vc-sweep.patch": "a21c08daacdaa5f4057b152130c6997313aba49fbcf3f66af546cc6094da52ec",
+  "0646-sweetfb-scanout-flush.patch": "f26ae77c41d8dd3dee8572d44ee1d1ba1acb70119abb44b8c105fa87a0d3cadf",
+  "0647-pandora-gpu-postflush.patch": "c3803df6e80e54ea96b9cd6b79769c3748a56182323f81354a5878e9e66f1e55",
+  "0648-pandora-scanout-bgra-format.patch": "96d4fb402a1a38885b93f5495a30bf2f83088baf6b449f0800220378e99d55b2",
+  "0650-pandora-qseed-xrgb-default.patch": "1d23259debc47a74061d07dc9a728f41e0b1b11205cc6ad7a47749828fd27dd2",
+  "0651-camera-rdi0-buf-done-bit.patch": "c7705278e8b0043d68b472c4e824b43ac49cbe53cc4cb4e4151879c0435b7146",
+  "0654-pandora-qseed-rot-probe.patch": "030746efd5a309c787dbe033aaaaac268e010b74de7cb00f79a98974a46c98b8",
+  "0655-pandora-scanout-default-off.patch": "3742c176369feb07bb0f98c6e09f261be4e76528884bada162a008223d60274b",
+  "0656-pandora-vidc-qhdr-pack-and-diag.patch": "a4edd7f1de5fd908e7efb4e06d250489edfe80a5b80ff5dc7c72a1b38456b952",
+  "0674-sweetusb-composite-iad.patch": "93488ca0ac97a2efb5e873ba2dda687e350aa9e39c95327ce247fca19c8f28c7",
+  "0675-sweetusb-ncm-personality-iad.patch": "46d2d027450ff669101aa6bbdf64fb736ba0a234e52fd2480f68bd2a84e3dff7",
+  "0676-sweetusb-dwc3-txfifo.patch": "d96234532880b8efb81f6c39bdd037fa946f38722804dfdb9bbd63f498229188",
+  "0677-pandora-bt-route-0x19-fire-and-forget.patch": "43994bac8a4e0b0181dabef6387c6dd2c1f5e0e9b5b0cf845bdfccf85707fd9e",
+  "0678-sweetusb-rx-rearm-setconfig.patch": "12ea8d85c962fae44b22ef4503d8d41fd813a24f541978e9407fbdebd7950bc0",
+  "0679-pandora-bt-route-0x19-quiet-open.patch": "778dff55897bb741bf961c998703a54f44606cbc1f5a2f5007dabf8aa96ead44",
+  "0680-sweetusb-rx-rearm-completion.patch": "a892b15157d812e141f5d17152b95bb8f50487ab1b073ed063fe6a345742d602",
+  "0681-sweetusb-rx-rearm-force-pending.patch": "e50264d63d7be3d8d8301437a5cb1c10c08b25a394052f392148f3d44a5c7666",
+  "0682-sweetusb-rx-rearm-clear-after-arm.patch": "fde6314c798e483bcc184f8acc43a0382c45d9b5689c7941345006ba66a62bd4",
+  "0683-sweetfb-tear-check-and-fill-inval.patch": "f03a991eb3bb7f65bbb7ea3a39d6551ede35fb918ade73f89c366d2617d2edb3",
+  "0684-iokit-unstub-matching-inband.patch": "9d48264ff1add81503873bc629aed94955a627c2a58c9ebaa7a3c417fe11efbb",
+  "0690-pandora-bt-hci-probe.patch": "79629388068453567c6a4a14d76ceb295e95a14e889406313877981bfeae3a25",
+  "0706-pl-flush-bounded.patch": "517cba780677a927f678b1a06add9fe8a6eb5fa9214b48c62ea76b51f95f9e2d",
+  "0707-pandora-ipa-gaps.patch": "111b69c8e50399b9d03724b81fdf7f81125b528fb7230c366ed906fa332e2c54",
+  "0720-sweetusb-ncm-xfer.patch": "31a00b6d03e90bda34c46e3c78e9a5f698df9b581633214ce29782ed803f2530"
+ }
+}

@@ -1,5 +1,5 @@
 diff --git a/bsd/dev/sweet_usb.c b/bsd/dev/sweet_usb.c
-index 77df04f..6d83623 100644
+index 77df04f..c752e12 100644
 --- a/bsd/dev/sweet_usb.c
 +++ b/bsd/dev/sweet_usb.c
 @@ -172,15 +172,34 @@ sweet_usb_probe(void)
@@ -57,7 +57,7 @@ index 77df04f..6d83623 100644
  	uint32_t    rx_req;         /* bytes the armed RX TRB asked for */
  	/* network */
  	ifnet_t     ifp;
-@@ -350,6 +377,210 @@ static const char *const ud_apple_strings[] = {
+@@ -350,6 +377,212 @@ static const char *const ud_apple_strings[] = {
  	NULL, "UniXNU", "UniXNU iPhone", "F2LXUNIXNU01",
  };
  
@@ -106,9 +106,11 @@ index 77df04f..6d83623 100644
 + * Index 4 is the MAC the host adopts for its own end of the link, so it must be
 + * the PHONE's address: iMACAddress in the ethernet functional descriptor is what
 + * Linux hands to usbnet_get_ethernet_addr().  Same value as ud_phone_mac.
++ * NOTE(2026-12-02): the address the host adopts must NOT equal ud_phone_mac.
++ * The table value is ..EE01; the device keeps ..EE02 on ue0.
 + */
 +static const char *const ud_ncm_strings[] = {
-+	NULL, "UniXNU", "UniXNU iPhone (NCM)", "F2LXUNIXNU01", "02005E77EE02",
++	NULL, "UniXNU", "UniXNU iPhone (NCM)", "F2LXUNIXNU01", "02005E77EE01",
 +};
 +
 +/*
@@ -173,7 +175,7 @@ index 77df04f..6d83623 100644
 + * table.  Indices 1..3 are the ones usbmuxd reads.
 + */
 +static const char *const ud_carplay_strings[] = {
-+	NULL, "UniXNU", "UniXNU iPhone", "F2LXUNIXNU01", "02005E77EE02",
++	NULL, "UniXNU", "UniXNU iPhone", "F2LXUNIXNU01", "02005E77EE01",
 +};
 +
 +typedef char ud_carplay_dev_desc_must_be_18_bytes[(sizeof(ud_carplay_dev_desc) == 18) ? 1 : -1];

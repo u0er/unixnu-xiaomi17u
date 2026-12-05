@@ -1,0 +1,60 @@
+{
+  "rows": [
+    {
+      "bytes": 51401,
+      "path": "ci/patch_preflight.sh",
+      "sha256": "0dbe6a0baf1f8141c78631190fd38bf30b343ce4e6e34c8fef08435751bfb472"
+    },
+    {
+      "bytes": 7202,
+      "path": "ci/apply_result.py",
+      "sha256": "80bd70c4f8aa7fd2ede93d314d79e089edc80016dfb141e97bcd609a3aeec5b2"
+    },
+    {
+      "bytes": 5551,
+      "path": "ci/accept_run68.py",
+      "sha256": "2dc5dbaaaa1c8a2a4c64c795a07229e9ef317621eaca6576395a95feee138d07"
+    },
+    {
+      "bytes": 7316,
+      "path": "ci/gate_pin_check.py",
+      "sha256": "14962fc825548f9c647e10af5983c2ed9c1e35d4bda5508fdced3a6466c8787e"
+    },
+    {
+      "bytes": 5522,
+      "path": "ci/lane_patchy/gen_gate_pins.py",
+      "sha256": "37330fcead7eaddc2f931ee152b78a510efa62ef49f4e0e6aaa3319f5840c19f"
+    },
+    {
+      "bytes": 2749,
+      "path": "ci/lane_patch29/gen_pins.py",
+      "sha256": "06fb86712c5851383978b2705b7d24bb88b837fc35767232e9c4e68ac778ca85"
+    },
+    {
+      "bytes": 3795,
+      "path": "ci/lane_patch30/gen_preflight_pins.py",
+      "sha256": "3d7cddaefc8d50534bc71e4eac4090b07d16d2bcbed4c5bdf11409cdb337f68d"
+    },
+    {
+      "bytes": 7214,
+      "path": "ci/lane_patch39/gen_seed_pins.py",
+      "sha256": "ba547a345fd8e721b9084a55c61135afb71a30b2edc03faeeea85f1d515e5edf"
+    },
+    {
+      "bytes": 16723,
+      "path": "xnu/patches/chain_gate.py",
+      "sha256": "f9473be7bd8e8583b5e3b6e08885ce91e38cef471f98c17a5b7b3bfb8f5812cf"
+    },
+    {
+      "bytes": 13081,
+      "path": "xnu/patches/spine_gate.py",
+      "sha256": "e0f3f3c3eb39e074ea9f2a1ff9c96a72c28b65770256df3d3349148d0ab7f548"
+    },
+    {
+      "bytes": 8406,
+      "path": "xnu/patches/seed_row_gate.py",
+      "sha256": "ba04225fec5fea966b59f1c9869301c1d94f8e01a687e14b3ebfa34fd9aeacda"
+    }
+  ],
+  "schema": "nezha-gate-pins/1"
+}

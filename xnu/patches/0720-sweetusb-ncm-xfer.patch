@@ -1,0 +1,327 @@
+diff --git a/bsd/dev/sweet_usb.c b/bsd/dev/sweet_usb.c
+index 0129236570e2..e9a65ef79e6b 100644
+--- a/bsd/dev/sweet_usb.c
++++ b/bsd/dev/sweet_usb.c
+@@ -155,6 +155,7 @@
+ #define DEPCMD_SETEPCONFIG      1
+ #define DEPCMD_SETTRANSFRESOURCE 2
+ #define DEPCMD_SETSTALL         4
++#define DEPCMD_CLEARSTALL       5       /* DWC3 databook: 4 = SetStall, 5 = ClearStall */
+ #define DEPCMD_STARTTRANSFER    6
+ #define DEPCMD_ENDTRANSFER      8
+ #define DEPCMD_HIPRI_FORCERM    (1u << 11)
+@@ -234,6 +235,20 @@
+ 	 * the connection notification is still owed.
+ 	 */
+ 	bool        ncm_notify_pending;
++	/*
++	 * The interrupt endpoint owns one TRB at a time.  ncm_notify_busy is set
++	 * when a notification (speed or connection) is in flight; a second
++	 * request must not overwrite the 16-byte buffer or re-arm the endpoint,
++	 * it is remembered in the corresponding *_owed flag and issued from the
++	 * completion path instead.  DWC3 drops a STARTTRANSFER that arrives
++	 * while the previous TRB is still owned, which used to turn the NCM 1.1
++	 * speed-then-connection order into "connection only, sometimes".
++	 */
++	bool        ncm_notify_busy;        /* interrupt-IN notification in flight */
++	bool        ncm_notify_speed_owed;  /* SET_INTERFACE arrived while busy */
++	uint32_t    ncm_notify_down;        /* rates replayed when speed is owed */
++	uint32_t    ncm_notify_up;
++	uint16_t    ep_halt;                /* per physical endpoint ENDPOINT_HALT */
+ 	uint32_t    rx_req;         /* bytes the armed RX TRB asked for */
+ 	bool        rx_busy;        /* an ep2 RX TRB is with the controller */
+ 	bool        rx_rearm_pending; /* ENDTRANSFER sent; arm on its completion */
+@@ -326,8 +341,10 @@
+ 	return -1;
+ }
+ 
+-/* One TRB (at DMA offset trb) on physical endpoint ep. */
+-static void
++/* One TRB (at DMA offset trb) on physical endpoint ep.  Returns false when the
++ * controller rejected STARTTRANSFER (endpoint busy / not enabled); callers that
++ * own a "busy" flag must not set it on a TRB that was never queued. */
++static bool
+ ud_start_trb(unsigned ep, uint32_t trb, uint32_t buf, uint32_t len, uint32_t ctl)
+ {
+ 	volatile uint32_t *t = (volatile uint32_t *)(ud.dma + trb);
+@@ -350,6 +367,7 @@
+ 			ud.rx_rsc = (ud_cmd_result >> 16) & 0x7f;
+ 		}
+ 	}
++	return rc == 0;
+ }
+ 
+ static void
+@@ -711,9 +729,25 @@
+  * right after the table we would have to know the count before copying.  A
+  * fixed 56-byte header area (= 12 + 8 + (NCM_MAX_DATAGRAMS+1)*4) makes the
+  * builder a single forward pass and costs 32 bytes out of 2048.
++ *
++ * The first datagram does not start on that header boundary.  NCM keeps the
++ * Ethernet payload 4-byte aligned, i.e. the next datagram offset must satisfy
++ * (offset + ETHER_HDR_LEN) % 4 == 0.  58 is the smallest offset >= 56 that
++ * does, so TX starts there and pads every following datagram to the same
++ * congruence.  NCM_NTB_PAYLOAD_OFF is the header-area size and stays a TX
++ * builder constant only: the RX parser must not assume anything about where
++ * the host placed a datagram (0507: before OR after the NDP table).
+  */
+ #define NCM_NDP16_CRC_SIGNATURE     0x314d434e      /* "NCM1" */
+-#define NCM_NTB_PAYLOAD_OFF         56
++#define NCM_NTB_PAYLOAD_OFF         56  /* TX only: NTH16 + NDP16 header area */
++#define NCM_NTB_FRAME_BASE          58  /* TX only: first datagram, (58+14)%4==0 */
++#define NCM_NTB_FRAME_ALIGN         2   /* TX only: datagram offset % 4 */
++
++/* The TX frame base must clear the header area and satisfy the alignment; a
++ * regression to 56 makes every datagram's IP header misaligned on the wire. */
++typedef char ud_ncm_frame_base_must_clear_header_area[
++    (NCM_NTB_FRAME_BASE >= NCM_NTB_PAYLOAD_OFF &&
++     (NCM_NTB_FRAME_BASE + ETHER_HDR_LEN) % 4 == 0) ? 1 : -1];
+ 
+ /* Explicit little-endian accessors.  The wire format is little-endian for every
+  * field; these avoid relying on struct packing and stay correct if the buffer
+@@ -794,7 +828,7 @@
+ static uint32_t
+ ud_ncm_ntb_build(uint8_t *out, uint32_t cap)
+ {
+-	uint32_t off = NCM_NTB_PAYLOAD_OFF;
++	uint32_t off = NCM_NTB_FRAME_BASE;
+ 	unsigned count = 0;
+ 	uint8_t *dpe = out + NCM_NTH16_LEN + NCM_NDP16_LEN;
+ 
+@@ -808,9 +842,19 @@
+ 			mbuf_freem(m);
+ 			continue;
+ 		}
+-		if (off + len > cap) {
++		/* Every datagram after the first starts on the congruence NCM
++		 * requires for the Ethernet payload to be 4-byte aligned.  The pad
++		 * is speculative: commit it only when this frame is accepted, or a
++		 * frame that does not fit leaves `off` past `cap` and the whole
++		 * NTB (with the frames already copied) is discarded. */
++		uint32_t start = off;
++		if (count > 0) {
++			start += (NCM_NTB_FRAME_ALIGN - start) & 3u;
++		}
++		if (start + len > cap) {
+ 			break;
+ 		}
++		off = start;
+ 		mbuf_copydata(m, 0, len, out + off);
+ 		ud_put16(dpe + count * NCM_DPE16_LEN, (uint16_t)off);
+ 		ud_put16(dpe + count * NCM_DPE16_LEN + 2, (uint16_t)len);
+@@ -900,7 +944,20 @@
+ 		if (dlen < ETHER_HDR_LEN || dlen > ETHER_MAX_LEN - ETHER_CRC_LEN) {
+ 			continue;
+ 		}
+-		if (index < NCM_NTB_PAYLOAD_OFF || index + dlen > block) {
++		/*
++		 * 0507: the host chooses where a datagram sits -- BEFORE or after
++		 * its NDP table -- so the fixed 56-byte TX header area is not a
++		 * valid lower bound (with it, every first datagram at index 14 was
++		 * dropped: 64/2290 delivered over 28 captures).  A datagram is
++		 * legal when it starts past the 12-byte NTH16 header, stays inside
++		 * the block, and does not overlap the NDP table it was read from.
++		 * All three are required: without the overlap test the parser hands
++		 * the NDP table bytes to the stack as an Ethernet frame.
++		 */
++		if (index < NCM_NTH16_LEN || index + dlen > block) {
++			continue;
++		}
++		if (index < ndp + nlen && ndp < index + dlen) {
+ 			continue;
+ 		}
+ 		if (ud_if_input(ntb + index, dlen)) {
+@@ -918,12 +975,27 @@
+ 	uint32_t  buf = composite ? UD_NCM_NOTIFY : UD_NOTIFY;
+ 	uint8_t  *n = (uint8_t *)(ud.dma + buf);
+ 
++	/*
++	 * One interrupt-IN transfer at a time.  The guard comes before the first
++	 * byte of the buffer: if the endpoint is still busy, writing the header
++	 * would corrupt the notification already in flight, and the extra
++	 * STARTTRANSFER would be dropped by the controller anyway.  Record the
++	 * debt and let the completion path issue it.
++	 */
++	if (ud.ncm_notify_busy) {
++		ud.ncm_notify_pending = true;
++		return;
++	}
+ 	n[0] = 0xa1; n[1] = 0x00;       /* NETWORK_CONNECTION */
+ 	n[2] = 1; n[3] = 0;             /* wValue: connected */
+ 	n[4] = (uint8_t)ud_ncm_ctrl_ifnum(); n[5] = 0; /* wIndex: control if */
+ 	n[6] = 0; n[7] = 0;             /* wLength: no payload */
+-	ud_start_trb(composite ? EP_NCM_INT : EP_INT,
+-	    composite ? UD_TRB_NCM_INT : UD_TRB_INT, buf, 8, TRBCTL_NORMAL);
++	if (!ud_start_trb(composite ? EP_NCM_INT : EP_INT,
++	    composite ? UD_TRB_NCM_INT : UD_TRB_INT, buf, 8, TRBCTL_NORMAL)) {
++		printf("SWEET USB: notify connection arm rejected\n");
++		return;
++	}
++	ud.ncm_notify_busy = true;
+ }
+ 
+ /*
+@@ -942,14 +1014,49 @@
+ 	uint32_t  buf = composite ? UD_NCM_NOTIFY : UD_NOTIFY;
+ 	uint8_t  *n = (uint8_t *)(ud.dma + buf);
+ 
++	if (ud.ncm_notify_busy) {
++		/* Same rule as NETWORK_CONNECTION, and for the same reason: the
++		 * 16-byte buffer and the endpoint both belong to the transfer in
++		 * flight.  Keep the requested rates and replay on completion. */
++		ud.ncm_notify_speed_owed = true;
++		ud.ncm_notify_down = downlink;
++		ud.ncm_notify_up = uplink;
++		return;
++	}
+ 	n[0] = 0xa1; n[1] = 0x2a;       /* CONNECTION_SPEED_CHANGE */
+ 	n[2] = 0; n[3] = 0;             /* wValue */
+ 	n[4] = (uint8_t)ud_ncm_ctrl_ifnum(); n[5] = 0; /* wIndex: control if */
+ 	n[6] = 8; n[7] = 0;             /* wLength: 8 */
+ 	ud_put32(n + 8, downlink);
+ 	ud_put32(n + 12, uplink);
+-	ud_start_trb(composite ? EP_NCM_INT : EP_INT,
+-	    composite ? UD_TRB_NCM_INT : UD_TRB_INT, buf, 16, TRBCTL_NORMAL);
++	if (!ud_start_trb(composite ? EP_NCM_INT : EP_INT,
++	    composite ? UD_TRB_NCM_INT : UD_TRB_INT, buf, 16, TRBCTL_NORMAL)) {
++		printf("SWEET USB: notify speed arm rejected\n");
++		return;
++	}
++	ud.ncm_notify_busy = true;
++}
++
++/*
++ * Interrupt-IN completion.  Clears the in-flight flag, reports the completion
++ * status (a non-zero DWC3 status is a failed transfer, not a delivery), and
++ * issues whatever notification the busy endpoint deferred -- speed first, then
++ * connection, which is the NCM 1.1 section 9.1 order.
++ */
++static void
++ud_notify_done(unsigned status)
++{
++	ud.ncm_notify_busy = false;
++	if (status) {
++		printf("SWEET USB: notify completion status %u\n", status);
++	}
++	if (ud.ncm_notify_speed_owed) {
++		ud.ncm_notify_speed_owed = false;
++		ud_notify_speed(ud.ncm_notify_down, ud.ncm_notify_up);
++	} else if (ud.ncm_notify_pending) {
++		ud.ncm_notify_pending = false;
++		ud_notify_connected();
++	}
+ }
+ 
+ /* SET_CONFIGURATION(1): bulk IN/OUT and the interrupt endpoint. */
+@@ -1074,6 +1181,12 @@
+ 		 * reset, so a host that re-selects the configuration starts clean. */
+ 		ud_ncm_sequence = 0;
+ 		ud_ncm_in_max = NCM_NTB_MAX;
++		/* Fresh endpoints: no notification is in flight and every
++		 * endpoint starts un-stalled. */
++		ud.ncm_notify_busy = false;
++		ud.ncm_notify_pending = false;
++		ud.ncm_notify_speed_owed = false;
++		ud.ep_halt = 0;
+ 	}
+ 	ud_rx_arm();
+ 	printf("SWEET USB: %s endpoints configured\n",
+@@ -1233,7 +1346,20 @@
+ 	} else if (req == 8) {          /* GET_CONFIGURATION */
+ 		data[0] = ud.configured ? 1 : 0; n = 1;
+ 	} else if (req == 0) {          /* GET_STATUS */
+-		data[0] = 0; data[1] = 0; n = 2;
++		data[0] = 0; data[1] = 0;
++		if ((type & 0x1f) == 2) {   /* recipient: endpoint */
++			/* USB 2.0 9.4.5: bit 0 of the status word is the halt
++			 * state of the addressed endpoint.  Returning 0 for a
++			 * halted endpoint told the host the pipe was live, so a
++			 * host that probes before CLEAR_FEATURE never recovers. */
++			uint8_t addr = (uint8_t)(index & 0xff);
++			unsigned phys = (unsigned)(addr & 0x0fu) * 2u +
++			    ((addr & 0x80u) ? 1u : 0u);
++			if (phys < 16 && (ud.ep_halt & (1u << phys))) {
++				data[0] = 1;
++			}
++		}
++		n = 2;
+ 	} else if (req == 11) {         /* SET_INTERFACE */
+ 		/* Data interface number: 1 in the UD_ECM/UD_NCM sets, 2 in the
+ 		 * composite set (interface 1 is the NCM control interface there). */
+@@ -1266,7 +1392,41 @@
+ 		}
+ 	} else if (req == 10) {         /* GET_INTERFACE */
+ 		data[0] = index == ud_ncm_data_ifnum() ? ud.data_alt : 0; n = 1;
+-	} else if (req == 1 || req == 3) { /* CLEAR/SET_FEATURE (halt, remote wakeup) */
++	} else if (req == 1 || req == 3) { /* CLEAR/SET_FEATURE */
++		/*
++		 * ENDPOINT_HALT is the only standard feature with state here, and
++		 * it must reach the controller: DWC3 keeps a per-endpoint stall
++		 * bit and drops a TRB queued on a stalled endpoint, so accepting
++		 * the request without DEPCMD_SETSTALL/DEPCMD_CLEARSTALL leaves the
++		 * host believing a pipe recovered while it stays dead until the
++		 * next bus reset.  Remote wakeup is accepted and ignored: this
++		 * gadget never suspends.
++		 */
++		if ((type & 0x1f) == 2 && value == 0) {
++			uint8_t addr = (uint8_t)(index & 0xff);
++			unsigned num = (unsigned)(addr & 0x0fu);
++			unsigned phys = num * 2u + ((addr & 0x80u) ? 1u : 0u);
++			if (num == 0 || phys >= 16) {
++				ok = false;
++			} else if (ud_epcmd(phys,
++			    req == 3 ? DEPCMD_SETSTALL : DEPCMD_CLEARSTALL,
++			    0, 0, 0) != 0) {
++				ok = false;     /* EP0 status stage reports it */
++			} else {
++				if (req == 3) {
++					ud.ep_halt |= (uint16_t)(1u << phys);
++				} else {
++					ud.ep_halt &= (uint16_t)~(1u << phys);
++				}
++				printf("SWEET USB: ep %u %s\n", phys,
++				    req == 3 ? "halted" : "halt cleared");
++			}
++		} else if ((type & 0x1f) == 0 && value == 1) {
++			printf("SWEET USB: remote wakeup %s\n",
++			    req == 3 ? "set" : "cleared");
++		} else {
++			ok = false;
++		}
+ 	} else {
+ 		ok = false;
+ 	}
+@@ -2068,6 +2228,9 @@
+ 			ud.rx_rsc = 0;
+ 			ud.state = EP0_SETUP;
+ 			ud.ncm_notify_pending = false;
++			ud.ncm_notify_busy = false;
++			ud.ncm_notify_speed_owed = false;
++			ud.ep_halt = 0;
+ 			ud_ncm_sequence = 0;
+ 			ud_ncm_in_max = NCM_NTB_MAX;
+ 			if (ud_has_mux()) {
+@@ -2144,10 +2307,7 @@
+ 		return;
+ 	}
+ 	if (ep == EP_NCM_INT && type == 1) {
+-		if (ud.ncm_notify_pending) {
+-			ud.ncm_notify_pending = false;
+-			ud_notify_connected();
+-		}
++		ud_notify_done(status);
+ 		return;
+ 	}
+ 	/*
+@@ -2156,10 +2316,7 @@
+ 	 * queued (NCM 1.1 section 9.1 order).
+ 	 */
+ 	if (ep == EP_INT && type == 1) {
+-		if (ud.ncm_notify_pending) {
+-			ud.ncm_notify_pending = false;
+-			ud_notify_connected();
+-		}
++		ud_notify_done(status);
+ 		return;
+ 	}
+ 	if (ep > 1) {

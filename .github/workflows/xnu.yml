@@ -39,13 +39,36 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Patch chain preflight
+        # Fail in seconds, not after 60 s of macOS minutes: verifies the 71-patch
+        # chain, the staging set and the snapshot pins before anything is fetched.
+        env:
+          EXPECT_COUNT: "71"
+          CHAIN_SHA256: 89a670407b6f80aca872c7f38f9b2298134de3bc64f87651b9c1e3e68f37e124
+          PATCH_SHA256: 169ad55c2a08ccb26210e92e4ac090d94ebc75abe08bcfc76d0bd3a4974d4933
+          GATE_PINS_SHA256: efb2462cc23623b4e80e2c59cc9f0eaaead76001224498e0abbdc6aa7f16b2e7
+        run: bash ci/patch_preflight.sh .
+
       - name: Fetch build script
         run: |
           git init -q dxb
           git -C dxb fetch -q --depth 1 "$DXB_REPO" "$DXB_SHA"
           git -C dxb checkout -q FETCH_HEAD
           # 12.5-14.3 use the top-level patches dir; ours go next to blacktop's
-          cp xnu/patches/*.patch xnu/patches/*.sh dxb/patches/
+          cp xnu/patches/*.patch dxb/patches/
+          cp -a xnu/patches/seed3 dxb/patches/
+          cp xnu/patches/seed3-extra.tar.gz dxb/patches/
+          # staging scripts are conditional inputs, not decorations: 0026-stage-hfs.sh
+          # stages bsd/sweet_hfs, which 0577/0586 then patch by index. A repo without
+          # it applies 61/64 and the chain gate fails, so assert it and copy whatever
+          # *.sh exists (glob is null-safe: an unmatched pattern would kill the step
+          # under bash -e with "cannot stat 'xnu/patches/*.sh'").
+          test -f xnu/patches/0026-stage-hfs.sh
+          for f in xnu/patches/*.sh; do
+            [ -e "$f" ] || continue
+            cp "$f" dxb/patches/
+          done
+          ls -1 dxb/patches/*.sh | wc -l
           # The staging scripts only run for SWEET; FUXI and PANDORA use the same staged sources
           sed -i '' 's/\[\[ "\${MACHINE_CONFIG:-}" == SWEET \]\]/[[ "${MACHINE_CONFIG:-}" =~ ^(SWEET|FUXI|PANDORA)$ ]]/' dxb/patches/*.sh
           grep -h 'MACHINE_CONFIG:-' dxb/patches/*.sh
@@ -71,9 +94,33 @@ jobs:
       - name: Build
         working-directory: dxb
         env:
+          # force MakeInc.def down the non-host branch; otherwise PANDORA is filtered out
+          RC_ProjectName: xnu
           # keep going after errors so one run reports every compile failure
           MAKEFLAGS: ${{ inputs.keep_going == 'false' && '' || '-k' }}
-        run: bash build.sh
+        shell: bash
+        run: bash build.sh 2>&1 | tee dxb-build.log
+
+      - name: Assert chain applied
+        # dxb/build.sh turns a failed patch into "Skipping patch ..." and keeps
+        # going, so a drifted stock series can silently drop our hunks while the
+        # job still goes green. The captured build log is the only place that
+        # skip is visible; assert it, then pin the tree the chain left behind.
+        #
+        # `always()` plus the collected exit code are the point: `run: |` is
+        # executed by `bash -e`, so a failure in the first gate used to end the
+        # step and the tree gate never ran -- a log skip and a dirty tree in the
+        # same run only ever showed the skip, and out/apply-result.json was
+        # never written for the dirty tree. All four gates now run; the step
+        # still fails, with the last non-zero code.
+        if: always()
+        run: |
+          rc=0
+          python3 ci/accept_run68.py dxb/dxb-build.log || rc=$?
+          python3 xnu/patches/chain_gate.py check-log dxb/dxb-build.log || rc=$?
+          python3 xnu/patches/spine_gate.py log dxb/dxb-build.log || rc=$?
+          python3 ci/apply_result.py dxb/xnu --manifest xnu/patches/CHAIN.json --json out/apply-result.json || rc=$?
+          exit $rc
 
       - name: Package build tree for local compiles
         if: always()

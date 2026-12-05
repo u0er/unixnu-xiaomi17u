@@ -28,11 +28,9 @@ import sys
 
 source = Path(sys.argv[1])
 target = Path('bsd/sweet_hfs')
-if target.exists():
-    raise SystemExit(f'refusing to overwrite existing HFS sources: {target}')
 # Preserve upstream copyright/license headers; no downloaded sources in git.
 for directory in ('core', 'hfs_encodings'):
-    shutil.copytree(source / directory, target / directory)
+    shutil.copytree(source / directory, target / directory, dirs_exist_ok=True)
 
 # SWEET has no AppleKeyStore (content protection is not built, see
 # sweet_hfs_compat.h); its header is only needed for the key-wrapping API.
