@@ -1,7 +1,0 @@
-name: test-runner
-on: workflow_dispatch
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "hello from actions"
