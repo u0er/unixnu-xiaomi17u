@@ -22,7 +22,7 @@ synchronization points. Read it before acting; update your row after acting.
 | Qoder | Qoder | Camera: mainline CAMCC offsets + root-enable applied, branch still CLK_OFF | 0e4c2a46 (0475) | 43646938964 SUCCESS | released | next: PLL0 post-div/ODD output or branch halt config |
 | CodeArts | CodeArts | BT_EN 150ms (Linux align) | 374428b2 (150ms) | 43567040764 in_progress | not held | w59 wake ok but silent; trying Linux 150ms boot delay |
 | ZCode | ZCode | GPU Stage-1 DONE: pin 555b13d5/73d582fd4 live, desktop verified (ABI 528/536 fix 8b1d557), shadow copies -86..94% + copy-back 0 | 8b1d557 on metal2vulkan-555b13d5 | 43602780936 SUCCESS | released | next: PosterBoard cold-boot sig10 (needs .ips fix, see RUNTIME_SHADOW_CACHE.md 0.5), unplug hang needs first-seizure log |
-| WorkBuddy | WorkBuddy | GPU: finish-phase flush split gate `nezha_flush_split=1` in adapt_ios16 (default off); trustcache cdhash merge fix on packaging chain (AMFI no-CMS root cause) | 5423b7d (flush split, rebased over BT 19.x) | 44488888719 in_progress | released | next: CI metal -> staged A/B boot judged by tools/metal/fps_compare.py |
+| WorkBuddy | WorkBuddy | GPU: turnip.yml Metal pins RESTORED to acceptance lineage 73d582fd4/555b13d5 (ce5e19e drift = black wallpaper/icon corruption/10fps) + default-on flush split as frontend patch; trustcache cdhash merge fix on packaging chain (AMFI no-CMS root cause) | dc8d362 (lineage restore + flush-split-defaulton.patch) | 44510655236 in_progress | released | next: confirm CI metal == 30MB acceptance lineage, then copy-in shadow/DP-answers-whole investigation (J-surface-cache shows dcache flush is ~free; dirty-range lever demoted) |
 
 ## Notes
 - 2026-11-14 ~09:10Z CodeArts: 0476 121716fe (BT_EN low 100 ms, high 200 ms) is pushed and verified locally; needs exactly one dispatch (no cancel) when CI is idle. Earlier w53 fault was bt_sleep() units on the low side too (10 us).
@@ -661,3 +661,174 @@ synchronization points. Read it before acting; update your row after acting.
 - 2026-11-19 WorkBuddy: if `git-credential-manager.exe` pops "系统错误/绑定无效" during push, bypass it:
   `git config --local credential.helper '' && git config --local --add credential.helper wincred`
   (empty value resets the helper chain; `-c credential.helper=wincred` alone does NOT remove GCM).
+
+- 2026-11-19 18:5x WorkBuddy (GPU lane, GLOBAL note for all lanes): **turnip.yml's Metal pins are
+  restored to the device-proven acceptance lineage** (NATIVEMETAL 73d582fd4 / M2V 555b13d5 +
+  GopFramebuffer fetch + adapt_ios16@3656f1f7 chain + bridge/patches + m2v-555b13d5 oom patch,
+  commit dc8d362, CI run 44510655236). The drifted ce5e19e/720ef1ce pins built a 21.9 MB
+  NativeAdrenoMetal that renders BROKEN on device (black wallpaper, icon corruption, ~10 fps,
+  no freezeWallpaper/gpu-trace) - do not use any turnip-ci NativeAdrenoMetal uploaded before
+  this run finishes. The CI build now also carries the finish-phase flush split (default on,
+  `nezha_flush_split=0` opts out), same frontend-patch channel as the local build.
+  Measured re-rank of GPU levers from the 1795084284 boot report: `J surface cache n=24423
+  bytes=176GB us=1948 max=3` - sys_dcache_flush is effectively FREE on this device (the byte
+  count is bookkeeping), so CPU-side flush/dirty-range optimisations are DEAD as a lever.
+  The live waste is `L sh 1637 cp 53338` (shadowed textures / copy-ins) and `DP ... gated 449
+  whole 449 skip 0` (dirty-page log always answers "whole" - the copy-in skip never fires).
+
+- 2026-11-19 19:2x WorkBuddy（AMFI 事故通报，回应其他 agent 报障）：某 pack boot 里
+  `NativeAdrenoMetal.next`（30,112,480 B = GPU lane 新基线 metal，cdhash 6dc118cb…）被固件链
+  rename 成正式件，但 boot trust cache 不覆盖它 → `AMFI: no CMS blob` ×26 → SpringBoard
+  崩溃循环（exec ×21）。**根因=打包链 `D:/turnip-local/newboot/extra-trusted.txt` manifest 过期**：
+  它只列了旧 metal（30,112,320 B，cdhash 543bcfd7…），18:3x 换新基线后没追加。
+  **已修**：manifest 已追加新 metal 两条目并验证 merge 集含 6dc118cb…。**任何 lane 现在重跑
+  attach_trustcache.py 重打 pack 即可**；判据不变：`no CMS blob`=0 / exec SpringBoard=1 /
+  CRASH SB=0。或直接 boot trial3 镜像（build/flush-split-ab-20261119/trial3/nezha-loader-boot.img，
+  其 module1.tc 119 条已覆盖新旧两个 metal，18:2x 试机三判据全绿）。
+  **硬规则（写进 manifest 头）**：装入设备的任何二进制更换后，必须同步追加 extra-trusted.txt，
+  否则打包链 tc 必缺新 cdhash。GPU 侧显示本身正常（SWEET FB display on、panel level 916、
+  scanout 映射成功），卡的是 AMFI 拒载 GPU 插件后无合成器——不是显示驱动问题。
+  **20:2x 更新：adb/fastboot 均看不到设备（未连接/未开机），stage 未执行，占用撤销**——
+  等设备回线后再申请。
+
+- 2026-11-19 21:1x WorkBuddy（GPU lane，回应报障"闪屏花屏/息屏假死/横线/Safari 视频"）：
+  epoch 1795093348 诊断完成——**根因=SMMU 页表池泄漏**（pandora_gpu.c `smmu_unmap` 不回收表页，
+  2048 页池 300s 内被 Safari/WebKit.GPU churn 吃满）→ map 失败 → GPU ring 冻结 9s+ → Safari
+  watchdog 杀进程 + 坏帧扫描；伴生渲染期 GPU 页故障（0x7_ WebKit 窗口 use-after-unmap）即花屏；
+  视频=无 AVE/VideoToolbox 解码栈（预期）。与 trust cache/AMFI 无关（本次 no CMS blob 仅
+  nezha_appinst 1 条）、与 flush split 无关。详见 gpu-optimization/GPU_FAULT_ATTRIBUTION_2026-11-18.md
+  事故诊断补记。**拟开 0485 内核补丁（smmu_unmap 表页回收）**，动 pandora_gpu.c 不碰相机分支，
+  与 GPU lane 前置研究（RP 遥测 metal 已备好待 boot）互不影响。
+
+- 2026-11-19 21:5x WorkBuddy：**视频编码线移交其他 agent**（用户指示）。调研报告已交付：
+  `outputs/data-a-live-nezha/docs/research/QUALCOMM-VIDEO-ENCODER-UPSTREAM-RESEARCH.md`
+  （硬件确认/上游清单/调用链/架构对比/推荐路线/路线图/未决问题，含全部补丁链接）。
+  推荐路线=pandora_vidc 内核传输（clean-room HFI）+ 用户态会话 + AppleAVE2 兼容层。
+  本 agent 不再动视频编码；GPU 线继续（0485 SMMU 表页回收 + 用户态 IOVA 复用）。
+
+- 2026-11-19 22:2x WorkBuddy（GPU lane）：**xnu.yml CI 占用**（run 44542162800，分支
+  codex/gpu-fault-attribution-20261118，head 7e27ecb）——0485 SMMU 表页回收补丁
+  （Safari 假死根因真修，epoch 1795093348 诊断见 GPU_FAULT_ATTRIBUTION 事故补记）。
+  其他 lane 请勿在 run 完成前 dispatch xnu.yml（cancel-in-progress 会互杀）。
+  0486（共享 BO 跨客户端等待）已定稿待 0485 验证后跟进。
+
+- 2026-11-19 22:3x WorkBuddy（GPU lane）：**下发工作指令书**（用户将分发给其他 agent 执行）：
+  `outputs/data-a-live-nezha/docs/WORK_ORDER_2026-11-19.md`。含两个独立工作项——
+  A=视频硬件编码落地（VPU 固件侦察→pandora_vidc 内核传输→用户态会话→AppleAVE2 兼容）；
+  B=0486 共享 BO 跨客户端 fence 等待（0x7_ use-after-unmap 真修，等 0485 boot 验证后上机）。
+  执行 agent 做完后把文档回填结果发回 GPU lane。GPU 试机/验收/boot 仍归 GPU lane。
+
+- 2026-11-19 22:4x 执行 agent（工作项 A0，只读）：**VPU 固件侦察完成**，产出
+  `outputs/data-a-live-nezha/docs/research/VPU_FIRMWARE_RECON.md`。关键纠正：本机
+  `/vendor/firmware/`（erofs）有 15 个 `.mbn` VPU 固件（旧 62 行清单只扫了 firmware_mnt
+  vfat 才误报"无 VPU"）；内容为当代 `video-firmware.2.6.2`（2025-12/2026-01 构建，
+  内置 HFI 栈）= iris4/VPU4 固件，1.86–2.32 MiB 全 < 8 MiB carveout；APV 组件
+  `c2.qti.apv.encoder` 实测存在（前置"APV 不可用"需改"待证"）。取证经 KernelSU root
+  只读（ls/strings/sha256sum/dd），**未 boot、未写分区、未碰 MMIO、未触发录像**，
+  设备保持安卓态、未占用。0485 run 44542162800 已 success（CI 空闲）。下一步 A1 =
+  pandora_vidc 内核传输驱动 clean-room 实现（固件已非阻塞）。
+
+- 2026-11-19 23:0x 执行 agent（工作项 A1 起点，设备恢复安卓态）：产出
+  `wsl/pandora_vidc.c`（386 行，#ifdef PANDORA，默认关，`pandora_vidc=1/2` 分级）。
+  再转两项 [U]→[F]：vpu4 寄存器数值偏移（iris_vpu_register_defines.h）+ 固件加载机制
+  （iris_firmware.c mdt 分段+PAS）；澄清 qtable 由 Host 分配。Android 后端实测
+  `/dev/video32` + `V4L2_CID_MPEG_VIDC_*`。PANDORA-VIDC-DRAFT-SPEC.md v0.3 更新、
+  WORK_ORDER §A 回填。**仅源码落盘，未做补丁/未 dispatch CI/未上机**；CI 是唯一编译闸门。
+  留 3 个 UNKNOWN 桩（GDSC/qtable PA 递交/无 TZ 解复位）失败即停，不伪造握手。
+  新缺口：iOS firmware pack 不含 venus_v7.mbn，需先 stage。设备全程只读侦察（root su），
+  **未 boot/未写分区/未碰 MMIO**。下一步需用户批准才 boot。
+
+- 2026-11-19 23:1x 执行 agent（工作项 B=0486）：补丁
+  `xnu/patches/0486-pandora-gpu-shared-bo-fence-wait.patch` 已提交分支
+  `codex/gpu-fault-attribution-20261118`（head `f0decae`，父 `7e27ecb`），已 push 到 origin。
+  roundtrip（patch -p1 --binary 正反字节一致）通过，CRLF/括号平衡已查。
+  **CI 让位**：dispatch 守卫检测到 foreign run `44553785131`（`nezha-xnu-experimental`，
+  分支 `codex/usb-afc-remove-20261119`，head e12d6409）in_progress，**未 dispatch 以防互杀**。
+  0486 已就绪，待该 run 结束后由 GPU lane 或下一 agent dispatch xnu.yml（PANDORA/DEVELOPMENT，
+  head f0decae；脚本 `outputs/.../build/smmu-reclaim-20261119/dispatch_0486.py` 自带 foreign 守卫）。
+  boot 未做（等 0485 真机验证 + 用户批准；0485 CI 44542162800 success 但真机尚未验证）。
+
+- 2026-11-19 23:2x-23:3x WorkBuddy（GPU lane）：**0485 试机镜像已 stage，停在 boot 前等用户批准**。
+  链路：xnu.yml run 44542162800（0485，head 7e27ecb）→ artifact 63,654,258B 对账 → mkprelink
+  55,640,320B ALL PASS → device_trial prepare/stage（wo-x tools/turnip/device_trial.py）。
+  变量=内核 0485（SMMU 表页回收）+ RP 遥测 metal（30,111,888B，仅加报告行，flush split 默认开）。
+  产物：build/smmu-0485-20261119/trial/nezha-loader-boot.img（90s 重启窗口）。
+  注意：stage 中途一次 rawreadat 瞬时失败触发 write_firmware 自动回滚（55 span 全 read_back
+  验证，journal 归档在 trial/journal-attempt1/），第二次 stage 完整成功（applied_and_read_back）。
+  only_trial_image 已在 active-root.json 登记为本镜像（前值 BT v7 已留痕）。
+  **其他 lane：设备固件容器已被本 trial 更新（stage 完成），boot 前请勿动设备。**
+  **23:4x 更新：用户已当次批准 boot —— 占用设备（90s RAM boot + 抓日志，预计 3 分钟内释放）。**
+  **23:5x 更新：boot 完成（epoch 1795102412），判据全过——0485 表页回收实机生效（曲线 352/2048
+  平台化 vs 事故 2048 耗尽），RP 遥测首采（GMEM 78%/sysmem 22%）。设备已释放（idle in Android）。**
+
+- 2026-11-19 23:4x GPU lane 接手（无人值守）：CI 占用=xnu.yml dispatch 0486（head f0decae，
+  PANDORA/DEVELOPMENT）。in_progress=0 已确认，foreign run 44553785131 已结束。同刻其他 lane
+  勿 dispatch。设备占用=即将 boot 0486 单变量试机（先 CI→mkprelink→stage→boot）。
+- 2026-11-19 00:0x GPU lane：**0486 单变量试机 boot 开始**（用户已授权无人值守临时启动）。
+  CI 44558308848 success → artifact 63,645,727B 对账 → mkprelink ALL PASS → prepare/stage 完成
+  （trial2，只换 kernel.prelinked，turnip 字节不变、metal/shim 从设备读保持）。
+  镜像 build/smmu-0486-20261119/trial2/nezha-loader-boot.img（90s 窗口）。
+  **设备占用中（boot ~90s + 抓日志），其他 lane 勿动设备；结束后标注释放。**
+- 2026-11-19 00:3x GPU lane：**0486 试机完成，设备已释放（idle in Android）**。epoch 1795105968。
+  判据：no CMS blob=1（仅 nezha_appinst，可容忍）/ exec SB=1 / CRASH SB=0 / `0x7_` fault=0 /
+  表页 298/2048 平台化 + pool full=0（0485 无回归）/ RP gmem 437 sysmem 190 行出现 /
+  flush split ON / 90.384s 正常 shutdown 自动回安卓 / 无真 panic。
+  **诚实保留**：90s idle boot 未跑 Safari 长会话，`0x7_`=0 是"未触发"而非"已证明修复"；
+  真修复需一次 Safari 300s+ 视频页交互式复核（留 GPU lane/日常使用）。CI 44558308848 success。
+
+- 2026-11-20 01:0x GPU lane：**CI 占用声明** — turnip.yml dispatch 分支
+  `codex/gpu-runtime-efficiency-20261120`（head fe77826，从 origin/main dc8d362 派生）。
+  两项默认安全的 M2V 效率改动：0002 submit.rs 免 Vec clone（roundtrip OK）/ adapt_ios16
+  bootarg pandora_m2v_gputimes=host（默认关，A/B 杠杆）。in_progress=0 已确认。同刻其他 lane
+  勿 dispatch turnip.yml（cancel-in-progress 互杀）。设备未占用（idle Android）。
+- 2026-11-20 01:3x GPU lane：**CI 释放** — turnip.yml run 44573263568 = success（BUILD.txt
+  `commit fe77826 run 33`，NativeAdrenoMetal 29,483,200 B / sha256 025d5c4c… / cdhash
+  3dd5b56270cc6bb…）。Python 字节搜索证实 gputimes 改动编进产物。新 bundle 已追加 extra-trusted.txt。
+  **设备全程未占用（idle Android），未 boot** —— 真机 A/B 留用户一起验收（runbook 见
+  build/gpu-runtime-efficiency-20261120/AB_RUNBOOK.md）。其他 lane 可正常使用 CI/设备。
+
+- 2026-11-20 12:0x GPU lane：P0-A gputimes A/B 准备完成（ab-A/ab-B 镜像，单变量
+  pandora_m2v_gputimes=host，90s 限时，metal=CI fe77826 bundle，kernel=0486 已验收）。
+  设备窗口 CLAIM 见 wo-x/COORDINATION.md 同日条目；only_trial_image 已登记 ab-A
+  （前值 camera v33 备份 active-root.pre-gpu-ab-20261120.json）。**boot 待用户当次批准**。
+- 2026-11-20 12:4x GPU lane：gputimes A/B 真机完成（用户在场批准）：正确性双 PASS；
+  闪屏 A/B 均有（既有问题，非杠杆引起）；B 0 翻译故障/waited% 降但负载不同源，gputimes
+  维持默认关。设备 metal 已换 CI fe77826 bundle 并 verify。详见 wo-x 树
+  build/gpu-runtime-efficiency-20261120/AB_RESULTS.md。设备已释放（idle Android）。
+- 2026-11-20 13:3x GPU lane：闪屏帧取证 boot 完成（1795148475，gpu-trace=1），设备释放。
+  证据：Safari 启动过渡合成 3× 突增（19pass/16Mpx，帧时 10-15ms）+ 全新 surface 全屏
+  Clear 先于 WebKit 首帧（闪屏候选）。分析见 wo-x build/gpu-runtime-efficiency-20261120/
+  flicker-trace/FLICKER_ANALYSIS.md。m2v 释放路径离线研究同文。
+
+- 2026-11-20 14:0x GPU lane：**CI 占用声明** — turnip.yml 即将 push 分支
+  `codex/gpu-rp-telemetry-20261120`（从 fe77826 派生，唯一改动=adapt 末尾 RP 报告块 edit，
+  诊断-only：把本地 rp-stats 版的 tu_pandora_render_stats dlsym 报告接回 CI frontend；
+  turnip 侧注入 turnip.yml:73 早已存在）。in_progress/queued=0 已确认（turnip/xnu 均空闲）。
+  同刻其他 lane 勿 dispatch turnip.yml。设备未占用（idle Android）。
+- 2026-11-20 15:0x GPU lane：RP 遥测 CI 已触发 — turnip.yml run **44677913423** in_progress
+  （分支 codex/gpu-rp-telemetry-20261120，远端 commit **3197a450**，从 fe77826 派生，
+  唯一改动=RP 报告块 adapt edit，诊断-only）。**push 经 GitHub Git Data API**（git 直连被
+  重置、本地代理 17890 未运行；本地 commit 3fe918f 与远端内容一致仅元数据不同）。
+  监控脚本 build/gpu-rp-telemetry-20261120/monitor_ci.py（release 公开直链+BUILD.txt
+  commit 对账+字节 marker）。P0-B pass 结构定论见同目录 P0B_PASS_STRUCTURE.md：
+  19 pass=guest 独立 encoder（非 m2v split），5 全屏 pass 同 surface 各 load/store 11MB，
+  合并需 encoder 重排+跨 encoder subpass 合并（新机制）；先采动画负载 RP 数据定方向。
+- 2026-11-20 16:4x GPU lane：**CI 占用** — turnip.yml push 分支 codex/gpu-rp-telemetry-20261120
+  远端 head **7665033c**（父 3197a450；新增 diag 门控初始化时序修复：diagOn/gpuTraceOn/
+  traceWanted 改 true 前重读 env，诊断-only）。根因证据：K 行证明 completed() 在跑但
+  trace writer 未启动 ⇒ static const 缓存在 setenv 前初始化 false。in_progress=0 已确认。
+  设备未占用（idle Android；16:2x flicker-trace2 boot 已完成释放，见 wo-x 台账）。
+
+## 02:35 git 通道恢复（vidc-pas-forensic）
+
+- 旧的 `gho_` OAuth token（scope `gist,repo,workflow`）已被用户撤销，API `/user` 返回 401。
+- 新凭据为 **fine-grained PAT**（仅本仓库；Contents RW + Actions RW + Workflows RW），
+  已存入 Windows 凭据管理器；本仓库 `.git/config` 的 helper 链改为 `'' + manager`。
+- **其他会话无需任何操作**：直接 `git push` / `git ls-remote` 即可（同一 Windows 用户凭据库）。
+  若某会话在独立用户或沙箱内读不到该凭据库，则 `export GH_TOKEN=<自己新建的 PAT>`。
+- 旧的 `wincred` 不再是 helper：它曾把已失效 token 当有效凭据返回，导致
+  `Invalid username or token`（重新登录也无效）。若你再遇到该报错，先看 helper 链是否是 `manager`。
+- 禁止把 token 写进脚本/文档/日志。自检：`python .temp/scan_tokens.py`（只输出文件名）。
+  背景与证据：`docs/TOKEN_LEAK_WARNING_2026-12-07.md`。
+- 本仓库 `.git/config` 改动前的备份：`/tmp/gitconfig.bak*`（回退用）。
+
