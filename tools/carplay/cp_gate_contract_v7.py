@@ -74,8 +74,8 @@ DEFAULT_V5 = os.path.join(HERE, 'cp_gate_contract_v5.py')
 #: Both dependencies are pinned by bytes.  v5 itself pins v4, so a modified v4
 #: already makes v5 refuse; pinning it here too keeps the composite's identity
 #: honest when it is copied without v5's neighbour.
-DEP_V4_SHA = 'e121ef85c3f75087623a2bc1302b15777bb86a96e36716b982999f1d47bc1dc6'
-DEP_V5_SHA = '475aa72cb213f98d0f45cc54970c9ea9104c7401a9f99e5e29d99f267eaf819e'
+DEP_V4_SHA = '76446f5756a9e6ac5ffc85d18e01f6f0cff810da693b92a947fbd3f4c55a97e8'
+DEP_V5_SHA = 'e29f992ac66fac85ba065341a84ec06214f7abd784723c583060c018ed39efbf'
 ACCEPTED_CONTRACTS = ('carplay-gate-contract/4', 'carplay-gate-contract/5',
                       'carplay-gate-contract/6', 'carplay-gate-contract/7')
 

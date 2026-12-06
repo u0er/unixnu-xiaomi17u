@@ -105,6 +105,41 @@ def _reject_constant(token):
     raise _NonFinite(token)
 
 
+# Fail-closed nesting bound.  CPython's C-level recursion inside the json
+# scanner is platform/version dependent: the same 3.12 family that raises
+# RecursionError on one OS happily parses thousands of nested brackets on
+# another (ubuntu-latest py3.12 parsed a 5000-deep list that win py3.12
+# rejected).  A run artifact is never legitimately this deep, so depth is
+# decided by a flat scan before parsing instead of by stack behaviour.
+# Over-deep or otherwise unparseable input is UNREADABLE; only a
+# successfully parsed non-object stays NOT_OBJECT.
+_JSON_MAX_DEPTH = 200
+
+
+def _json_max_depth(text):
+    """Max {[/}]/ nesting depth outside JSON strings; pure scan, no recursion."""
+    depth = max_depth = 0
+    in_str = esc = False
+    for ch in text:
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == '\\':
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch in '{[':
+            depth += 1
+            if depth > max_depth:
+                max_depth = depth
+        elif ch in '}]' and depth > 0:
+            depth -= 1
+    return max_depth
+
+
 def load_json_state(path):
     """Read one JSON artifact without normalizing ambiguous encodings.
 
@@ -113,6 +148,7 @@ def load_json_state(path):
     ambiguous by construction: Python's default loader silently picks one of
     two contradictory records (``json.load`` keeps the last duplicate), which
     is exactly the fail-open class v4 is closing.
+    Nesting deeper than ``_JSON_MAX_DEPTH`` is unreadable by construction.
     """
     try:
         with open(path, 'r', encoding='utf-8') as f:
@@ -121,6 +157,9 @@ def load_json_state(path):
         return 'absent', None, None
     except (OSError, UnicodeError) as exc:
         return 'unreadable', None, type(exc).__name__
+    depth = _json_max_depth(text)
+    if depth > _JSON_MAX_DEPTH:
+        return 'unreadable', None, 'JSON_DEPTH_%d_GT_%d' % (depth, _JSON_MAX_DEPTH)
     try:
         obj = json.loads(text, object_pairs_hook=_pairs_no_dup,
                          parse_float=_finite_float,
@@ -130,6 +169,8 @@ def load_json_state(path):
     except _NonFinite as exc:
         return 'ambiguous', None, 'non_finite:%s' % exc
     except (ValueError, UnicodeError, RecursionError) as exc:
+        return 'unreadable', None, type(exc).__name__
+    except Exception as exc:  # fail-closed: any loader fault is unreadable
         return 'unreadable', None, type(exc).__name__
     return 'ok', obj, None
 

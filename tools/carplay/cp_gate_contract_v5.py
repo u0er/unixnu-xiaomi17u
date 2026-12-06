@@ -56,7 +56,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_V4 = os.path.join(HERE, 'cp_gate_contract_v4.py')
 #: v4 is a *pinned dependency*: its strict loader decides which artifacts are
 #: readable.  Editing v4 without updating this pin makes v5 refuse to judge.
-DEP_V4_SHA = 'e121ef85c3f75087623a2bc1302b15777bb86a96e36716b982999f1d47bc1dc6'
+DEP_V4_SHA = '76446f5756a9e6ac5ffc85d18e01f6f0cff810da693b92a947fbd3f4c55a97e8'
 ACCEPTED_CONTRACTS = ('carplay-gate-contract/4', 'carplay-gate-contract/5')
 
 VERDICT_EXIT = {
