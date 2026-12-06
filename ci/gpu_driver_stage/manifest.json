@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "stage": "gpu-driver",
+  "patch_sequence": [
+    {
+      "name": "gpu_driver_v7_merged.patch",
+      "sha256": "476860a899a65373d43ae8d8890c45aa55b4fd614645b895e4df7a3b8c5ac131",
+      "bytes": 51922
+    },
+    {
+      "name": "p0-3jkl-aborted.patch",
+      "sha256": "2aa46c309f6da917b163451d5e2e7743c541e4daff9abd4f0be3a854fe1b63fc",
+      "bytes": 5606
+    }
+  ],
+  "base_pins": {
+    "src/freedreno/vulkan/tu_cs.cc": "d489ddf007742d74eb305363a0760f3bc719d0f691585e9fc72ce6bf986cb0c7",
+    "src/freedreno/vulkan/tu_cs.h": "07f05403df7d215b0011bb635e2a99678f5399a9f971e178f65292711b24cd2c",
+    "src/freedreno/vulkan/tu_device.h": "41ea869127790bd3eb7312593bbd60fca27f5075f6eb90994e5591bf9b8b1d7f",
+    "src/freedreno/vulkan/tu_knl_darwin.cc": "ef096219e794ecab9029054db9be6751dd642e91c123cfd08f800bf0f06f2fb9",
+    "src/freedreno/vulkan/tu_queue.cc": "a2b818fb1d4d187a047d1ffdc9510dfecfc18c391b9a931d26f36b1f03c7beea"
+  },
+  "merged_pins": {
+    "src/freedreno/vulkan/tu_cs.cc": "4ae22c5e35822df3380ce39927e26db7f9bbe0ae118b43518527e6fe3ccf92c9",
+    "src/freedreno/vulkan/tu_cs.h": "3eb37c223053c883edd39e1a59a39b469e61f9dd7b72e3c623d0bfa9a757296a",
+    "src/freedreno/vulkan/tu_cs_bounds.h": "a7e0356d3007fcc0e98bd5a330ce750ad2b9ee98c1e35a7721d34db4af9211f9",
+    "src/freedreno/vulkan/tu_device.h": "0c336f67b5a6c791402642e90cd5922673d11941ebaefcc0fb2150a717212260",
+    "src/freedreno/vulkan/tu_knl_darwin.cc": "4da620e0292de8bdab54400e06063e747a8bc57910a1c601c56d315adf5126d4",
+    "src/freedreno/vulkan/tu_queue.cc": "88c5cf6d4d96cfbf247146f227dd3964a44acdf131da0b4d87de036837dd281c"
+  },
+  "gates": {
+    "tu_compile": {
+      "count": 37,
+      "rc": 0
+    },
+    "link": {
+      "rc": 0
+    },
+    "symbols": {
+      "exported": 7,
+      "imported": 5822,
+      "diff_vs_same_runner_canonical": "NONE"
+    }
+  },
+  "reference_dylib": {
+    "sha256": "1c2405c1fda14661f530e47d59b32cf51143e5511ac46fd7d19cd5f7e419eaf8",
+    "bytes": 17822112,
+    "note": "host 12-04 artifact, reference only, no cross-environment byte gate"
+  },
+  "mesa_seed_sha256": "a700af69524354e8762f1dd5ee72feec3060258cb096a3cc52273d2a2c58170d",
+  "mesa_seed_bytes": 2971405,
+  "v8_terminal": {
+    "src/freedreno/vulkan/tu_knl_darwin.cc": "4de40a0c243c6568e4f7ce46753ed7d062b1de4b963e0574a4c423d94387e146"
+  },
+  "v8_dylib_reference": {
+    "sha256": "5370c5914e857982d105760d3d3f04445b8b8b3f9195d87f9d9aedc2e1d47191",
+    "bytes": 17822112
+  }
+}
