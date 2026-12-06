@@ -56,6 +56,10 @@ REQUIRED_PATHS = (
     "xnu/patches/chain_gate.py",
     "xnu/patches/spine_gate.py",
     "xnu/patches/seed_row_gate.py",
+    "ci/files_closure.py",
+    "ci/steps_closure.py",
+    "ci/uploader_closure.py",
+    "ci/p4m_check.py",
 )
 
 _SHA_RE = re.compile(r"^\s*GATE_PINS_SHA256:\s*['\"]?([0-9a-fA-F]{64})['\"]?\s*$", re.M)

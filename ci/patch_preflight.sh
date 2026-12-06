@@ -772,7 +772,7 @@ fi
 # generator rewrites this constant, so swapping the checker needs preflight +
 # table + anchor in one change-set.
 GATE_PIN_CHECK="$ROOT/ci/gate_pin_check.py"
-GATE_PIN_CHECK_SHA256='14962fc825548f9c647e10af5983c2ed9c1e35d4bda5508fdced3a6466c8787e'
+GATE_PIN_CHECK_SHA256='b796b7d7da1f875526857314f188cab4506ee92e84cad09e1b3b8ae798e11b9a'
 if [ -f "$GATE_PIN_CHECK" ]; then
     p4k_self=$(sha256 "$GATE_PIN_CHECK" | cut -d' ' -f1)
     if [ "$p4k_self" != "$GATE_PIN_CHECK_SHA256" ]; then
