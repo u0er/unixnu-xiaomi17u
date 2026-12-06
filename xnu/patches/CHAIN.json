@@ -834,6 +834,6 @@
   "0723-sweetusb-tx-start-reject.patch": "d50171ae0c8951f68c7eb563e0cc6a69872ef1dcd8c35b3dd85f19586899e0a7",
   "0724-pandora-gpu-smmu-classify.patch": "18b3315d861c532a4e0bcff2ed10653007dcff06c61a66e7de400ef6d2466dde",
   "0727-sweetusb-iap2-reject-unlock.patch": "d1c2a99c9fce140aded8be617d9b2ad5b923d3799350d516bd0d24633c0018f1",
-  "0729-pandora-bt-dt-mac-diag.patch": "911f97b5f9b362934bf787c68cfbc0b8756bf1a85c1ce771f6c276dab060793c"
+  "0729-pandora-bt-dt-mac-diag.patch": "89094bf474372152029d4dab0acc08ece52c767f7561be72ee2ccb651d97cf12"
  }
 }

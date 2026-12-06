@@ -1,8 +1,8 @@
 {
  "schema": 1,
- "generated": "2026-12-06T16:59:57.066Z",
+ "generated": "2026-12-06T17:04:09.311Z",
  "generator": "lead (2026-12-06): re-pin for 0727 iap2 reject-unlock (75->76)",
- "chain_sha256": "4b65af0d45b44bbb1800503774a6ca5025288b95480f7e1c29b19eb0714c41a4",
+ "chain_sha256": "70c3ea5e95807d539995d41e57aeab43ebe8b8d09796e53dea415d087e54e8ea",
  "chain_patch_count": 77,
  "seed": {
   "repo": ".temp/patch-stable14/seed-plus",

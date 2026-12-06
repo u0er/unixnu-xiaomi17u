@@ -1,6 +1,7 @@
 diff --git a/bsd/dev/pandora_bt.c b/bsd/dev/pandora_bt.c
 --- a/bsd/dev/pandora_bt.c
 +++ b/bsd/dev/pandora_bt.c
+index 94d7d3e..35c1a39 100644
 @@ -6953,6 +6953,28 @@
  	(void)result;
  	printf("PANDORA BT: thread start level=%d\n", bt_level);
