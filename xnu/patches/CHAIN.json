@@ -1,13 +1,13 @@
 {
  "schema": 1,
- "generated": "2026-12-06T07:34:33.318+00:00",
+ "generated": "2026-12-06T22:29:10+0800",
  "generator": "xnu/patches/chain_gate.py write-manifest",
  "seed": {
-  "tree": "d1b2d1e086c8bc11b1e63b0765fa5836fa1c0a0b",
+  "tree": "66b0729f36387ee60864c348a4480e88c4588797",
   "commit": "HEAD",
   "repo": "/mnt/c/Users/1/Documents/Codex/2026-10-31/wo-x/.temp/patch-stable14/seed-plus"
  },
- "patch_count": 75,
+ "patch_count": 76,
  "patches": [
   "0565-pandora-pas-pil-shm.patch",
   "0569-baseband-qmi-lookup.patch",
@@ -83,7 +83,8 @@
   "0721-sweetusb-ncm-tx-zero-pad.patch",
   "0722-sweetusb-ncm-tx-short-packet-cap.patch",
   "0723-sweetusb-tx-start-reject.patch",
-  "0724-pandora-gpu-smmu-classify.patch"
+  "0724-pandora-gpu-smmu-classify.patch",
+  "0727-sweetusb-iap2-reject-unlock.patch"
  ],
  "no_index": [
   "0565-pandora-pas-pil-shm.patch",
@@ -538,7 +539,7 @@
   },
   {
    "file": "bsd/dev/sweet_usb.c",
-   "terminal": "91d8c5c354d86fde1b5028e1c21ac32a0f95de56",
+   "terminal": "947fe6e66d916545069bea162db3b056af615249",
    "steps": [
     {
      "patch": "0573-sweetusb-composite.patch",
@@ -644,6 +645,13 @@
      "post": "91d8c5c354d86fde1b5028e1c21ac32a0f95de56",
      "declared": "d744ca6..91d8c5c",
      "ok": true
+    },
+    {
+     "patch": "0727-sweetusb-iap2-reject-unlock.patch",
+     "pre": "91d8c5c354d86fde1b5028e1c21ac32a0f95de56",
+     "post": "947fe6e66d916545069bea162db3b056af615249",
+     "declared": "91d8c5c..947fe6e",
+     "ok": true
     }
    ]
   },
@@ -736,8 +744,8 @@
    ]
   }
  ],
- "index_steps": 65,
- "index_ok": 65,
+ "index_steps": 66,
+ "index_ok": 66,
  "allow_skip": [],
  "promotions": [],
  "pending": [],
@@ -816,6 +824,7 @@
   "0721-sweetusb-ncm-tx-zero-pad.patch": "3157aa6230aba6129f19d6aca5b69b4f4784224028f775222f05eade42a1e1cf",
   "0722-sweetusb-ncm-tx-short-packet-cap.patch": "0373e68b28c0ab5dc04aceb8ac9eb147798584a23d6a8e32a3f97ad4f82d105f",
   "0723-sweetusb-tx-start-reject.patch": "d50171ae0c8951f68c7eb563e0cc6a69872ef1dcd8c35b3dd85f19586899e0a7",
-  "0724-pandora-gpu-smmu-classify.patch": "18b3315d861c532a4e0bcff2ed10653007dcff06c61a66e7de400ef6d2466dde"
+  "0724-pandora-gpu-smmu-classify.patch": "18b3315d861c532a4e0bcff2ed10653007dcff06c61a66e7de400ef6d2466dde",
+  "0727-sweetusb-iap2-reject-unlock.patch": "d1c2a99c9fce140aded8be617d9b2ad5b923d3799350d516bd0d24633c0018f1"
  }
 }

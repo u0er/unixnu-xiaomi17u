@@ -1,0 +1,18 @@
+diff --git a/bsd/dev/sweet_usb.c b/bsd/dev/sweet_usb.c
+index 91d8c5c..947fe6e 100755
+--- a/bsd/dev/sweet_usb.c
++++ b/bsd/dev/sweet_usb.c
+@@ -2176,10 +2176,10 @@ iap2_write(dev_t dev __unused, struct uio *uio, int ioflag __unused)
+ 				ud.tx_drops++;
+ 				printf("SWEET IAP2: tx start rejected, %u B lost\n", n);
+ 				err = EIO;
+-				break;
++			} else {
++				ud.tx_busy = true;
++				ia.out_bytes += n;
+ 			}
+-			ud.tx_busy = true;
+-			ia.out_bytes += n;
+ 		}
+ 		lck_mtx_unlock(ia.lock);
+ 		if (err) {
