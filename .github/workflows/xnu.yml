@@ -43,10 +43,10 @@ jobs:
         # Fail in seconds, not after 60 s of macOS minutes: verifies the 76-patch
         # chain, the staging set and the snapshot pins before anything is fetched.
         env:
-          EXPECT_COUNT: "77"
-          CHAIN_SHA256: 70c3ea5e95807d539995d41e57aeab43ebe8b8d09796e53dea415d087e54e8ea
-          PATCH_SHA256: 0147161bedafb409651ee314a3d540d485367e64d7456455cb06473b3c31f353
-          GATE_PINS_SHA256: efb2462cc23623b4e80e2c59cc9f0eaaead76001224498e0abbdc6aa7f16b2e7
+          EXPECT_COUNT: "76"
+          CHAIN_SHA256: e2dd716480a80f3a61b3585979d3de0338a389462894bd616fe4f0ca03f2b220
+          PATCH_SHA256: 52fa80966c74bae29bb07a6b5119c23b391439a00f5bca04675a878c22498239
+          GATE_PINS_SHA256: 70cc54eda726823679c0d9180c9480135b433ef2e72928c6f16bbbaa7499e3f4
         run: bash ci/patch_preflight.sh .
 
       - name: Fetch build script
