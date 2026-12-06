@@ -1,0 +1,321 @@
+{
+ "schema": 1,
+ "updated": "2026-12-06T07:38:31.09+08:00",
+ "policy": "Ledger for moves between lane-private patches and the top-level stack. A promotion is only valid with a top-level index measured on the packaging chain (never a lane tree), a full 62/62 replay, and 50/50 index hits; a patch with no index line is gated by a context-only replay plus byte identity against CHAIN.json's no_index set and file steps; a lane patch is only valid rebased on its true top-level preimage.",
+ "promotions": [
+  {
+   "number": "0625",
+   "patch": "0625-pandora-bt-drain-window-0622b-c.patch",
+   "status": "promoted",
+   "source": [
+    ".temp/bt2069lane21/0625-pandora-bt-drain-window-0622b-c.patch",
+    ".temp/bt2067lane20/0625-pandora-bt-drain-window-0622b-c.patch"
+   ],
+   "source_sha256": "ceea77ef798395b8eedd2fa39f78b4805589b4ea25c643b9b48df2727f1fd42f",
+   "source_bytes": 3493,
+   "lane_index": null,
+   "top_index": "922d9b1..f382f09",
+   "top_sha256": "57ac6cfdc49b2966d98e8f13925d07d78cdc60d0abf1f7ded97d907322b01bd1",
+   "top_bytes": 3523,
+   "payload_identity": "strip-index bytes identical to source",
+   "chain_position": "after 0624 (pre 922d9b1 = pack BT terminal), before 0630",
+   "preimage_note": "audit21 forecast b8ebd488..325737a3 was measured on the lane B tree; the pack tree's post-0624 blob is 922d9b1 and 0625 yields f382f09 there (clean apply, 0 offset).",
+   "evidence": [
+    "51/51 forward + 51/51 reverse replay, back_to_seed=true (.temp/patchaudit22/full22_51.json)",
+    "42/42 index declarations hit (.temp/patchaudit22/full22_51.json)",
+    "chain_gate replay --reverse: 51 patches, 42/42, terminals match (.temp/patchaudit22/gate_replay.out)",
+    "lane C-window CI 46061555111 success (audit21 §4.1)"
+   ]
+  },
+  {
+   "number": "0626",
+   "patch": "0626-pandora-bt-stream-gap-observe.patch",
+   "status": "promoted",
+   "source": [
+    ".temp/bt2069lane25/0626-pandora-bt-stream-gap-observe.patch"
+   ],
+   "source_sha256": "2f3a79d2d997d58b62f0c185186bbf850684325b9c8c54516f2ee7c32d4a3faf",
+   "source_bytes": 4939,
+   "lane_index": null,
+   "top_index": "f382f09..ba9bfce",
+   "top_sha256": "1044bb3345bf83ec60b97f31a4968c9c8fa89ee4036c2d320f16900ee4504406",
+   "top_bytes": 4969,
+   "payload_identity": "added index only; strip-index bytes identical to lane source",
+   "chain_position": "after 0625 (pre f382f09 = pack BT terminal), before 0627",
+   "preimage_note": "0626 had no index; pre/post measured on the packaging chain (post-0625 f382f09 -> ba9bfce), not a lane tree.",
+   "evidence": [
+    "54/54 forward + 54/54 reverse replay, back_to_seed=true (.temp/lane-bt19/logs/replay-top.log)",
+    "45/45 index declarations hit (xnu/patches/CHAIN.json)"
+   ]
+  },
+  {
+   "number": "0627",
+   "patch": "0627-pandora-bt-freshness-e.patch",
+   "status": "promoted",
+   "source": [
+    ".temp/bt2070lane33/0627-pandora-bt-freshness-e.patch"
+   ],
+   "source_sha256": "35369df258acc3b3aa746ad3c8666e9b62987025a1d026457a30e7c9f35e7f12",
+   "source_bytes": 23556,
+   "lane_index": "ba9bfce..47e4d2c",
+   "top_index": "ba9bfce..47e4d2c",
+   "top_sha256": "35369df258acc3b3aa746ad3c8666e9b62987025a1d026457a30e7c9f35e7f12",
+   "top_bytes": 23556,
+   "payload_identity": "byte-identical to lane source",
+   "chain_position": "after 0626, before 0628",
+   "preimage_note": "already present in xnu/patches since 19:31; promotion makes the manifest honest. Its replay path carries one duplicated arbitrate call, corrected by 0628.",
+   "evidence": [
+    "54/54 forward + 54/54 reverse replay, back_to_seed=true (.temp/lane-bt19/logs/replay-top.log)",
+    "45/45 index declarations hit; 0627 postimage 47e4d2c"
+   ]
+  },
+  {
+   "number": "0628",
+   "patch": "0628-pandora-bt-drop-duplicate-arbitrate.patch",
+   "status": "promoted",
+   "source": [
+    ".temp/bt2070lane34/0628-pandora-bt-drop-duplicate-arbitrate.patch",
+    ".temp/bt2070lane34/fix-0627-duplicate-arbitrate.patch"
+   ],
+   "source_sha256": "50d4ea8ee0bf246cb298c6bc5862c3ac2eeb6ea6f71acccb839597458179382a",
+   "source_bytes": 429,
+   "lane_index": "47e4d2c..b31d3b2",
+   "top_index": "47e4d2c..b31d3b2",
+   "top_sha256": "50d4ea8ee0bf246cb298c6bc5862c3ac2eeb6ea6f71acccb839597458179382a",
+   "top_bytes": 429,
+   "payload_identity": "byte-identical to lane source (both names same sha256)",
+   "chain_position": "after 0627, before 0630",
+   "preimage_note": "single hunk deletes one duplicate `r = bt_peri_arbitrate_v3_stream();` in the ROM_SILENT replay path; final bt blob b31d3b2, exact-count 1.",
+   "evidence": [
+    "54/54 forward + 54/54 reverse replay, back_to_seed=true (.temp/lane-bt19/logs/replay-top.log)",
+    "45/45 index declarations hit; final bsd/dev/pandora_bt.c terminal b31d3b2, exact assign count 1"
+   ]
+  },
+  {
+   "number": "0629",
+   "patch": "0629-pandora-bt-route-map-b.patch",
+   "status": "promoted",
+   "source": [
+    ".temp/lane-bt32/0629-pandora-bt-route-map-b.patch"
+   ],
+   "source_sha256": "7bbb4479f0892503be9648fcaead8b5f991bdb5de13e108bef2fed7f9787d1b1",
+   "source_bytes": 2723,
+   "lane_index": "b31d3b2..aaf3359",
+   "top_index": "b31d3b2..aaf3359",
+   "top_sha256": "7bbb4479f0892503be9648fcaead8b5f991bdb5de13e108bef2fed7f9787d1b1",
+   "top_bytes": 2723,
+   "payload_identity": "byte-identical to lane source (already carried the packaging-chain index b31d3b2..aaf3359)",
+   "chain_position": "after 0628 (pre b31d3b2 = BT terminal), before 0630",
+   "preimage_note": "5 hunks: BT_PERI_VER 20.42R, static bt_map_a_route, pandora_bt_route bootarg 0/1, gate route line + return 0, map B result line. route=0 keeps E2 withhold byte-for-byte; reset one-shot/budget/phase order untouched. Terminal bsd/dev/pandora_bt.c aaf3359.",
+   "evidence": [
+    "55/55 forward + 55/55 reverse replay, back_to_seed=true, 46/46 index declarations hit (.temp/lane-bt34/chain-replay.log)",
+    "CI 46212484937 success on ci/20261129-bt2073-0629-route-map-b head 75ecdf13; image build/ci-run6/bt2073 55,898,112 B 58b314e5; static 72/72; 5-pass 5/5 (allow_boot=true, static only)"
+   ]
+  },
+  {
+   "number": "0677",
+   "patch": "0677-pandora-bt-route-0x19-fire-and-forget.patch",
+   "status": "promoted",
+   "source": [
+    ".temp/lane-patch9/orig/0633-pandora-bt-route-0x19-fire-and-forget.patch"
+   ],
+   "source_sha256": "43994bac8a4e0b0181dabef6387c6dd2c1f5e0e9b5b0cf845bdfccf85707fd9e",
+   "source_bytes": 5136,
+   "lane_index": null,
+   "top_index": null,
+   "top_sha256": "43994bac8a4e0b0181dabef6387c6dd2c1f5e0e9b5b0cf845bdfccf85707fd9e",
+   "top_bytes": 5136,
+   "payload_identity": "byte-identical to the 0633 rename source (A1 pure rename, bytes_unchanged=true)",
+   "chain_position": "BT stack: ... -> 0632 -> 0677 -> 0679. Lexicographic position 60/62; 0678 (sweet_usb.c, 61/62) sits between them but touches a different file, so the BT context is unaffected",
+   "preimage_note": "no index line (allowed no_index); gated by context-only replay on the packaging seed. Measured pre be352ad -> post 038bb37 (= 0679 post), matching CHAIN.json bsd/dev/pandora_bt.c step",
+   "promotion_basis": "top-level bytes frozen, packaging-chain replay 62/62 fwd+rev with index 50/50, CI-equivalent apply log 62/62 'Applying patch:' and 0 skip; no device boot claimed",
+   "ci_gate": {
+    "mode": "host CI-equivalent apply stage: xnu.yml staging (cp xnu/patches/*.patch dxb/patches/) + dxb/build.sh loop (git apply --check -> 'Applying patch:' -> git apply)",
+    "real_job": "none dispatched - host-only lane: no gh CLI on host, PROJ has no git remote; 0 push",
+    "seed_tree": "b503f69a68d52526c4c9101054fbc86dbf4f92ef",
+    "apply_log": ".temp/lane-patch14/ci-apply.log",
+    "apply_result": "62 applied / 0 skipped",
+    "check_log": {
+     "cmd": "python xnu/patches/chain_gate.py check-log .temp/lane-patch14/ci-apply.log --strict-extra",
+     "expected": 62,
+     "applied": 62,
+     "skipped": 0,
+     "failures": [],
+     "file": ".temp/lane-patch14/check-log.json"
+    },
+    "apply_tree": "9f9554eb59a24f173212af29e3ff38a51ea96b96",
+    "manifest_replay_forward": {
+     "patches": 62,
+     "index_ok": 50,
+     "index_steps": 50,
+     "failures": [],
+     "tree": "9f9554eb59a24f173212af29e3ff38a51ea96b96",
+     "log": ".temp/lane-patch14/replay-fwd.log"
+    },
+    "tree_equal": true,
+    "reverse": {
+     "patches": 62,
+     "index_ok": 50,
+     "index_steps": 50,
+     "failures": [],
+     "back_to_seed": "b503f69a68d52526c4c9101054fbc86dbf4f92ef",
+     "log": ".temp/lane-patch14/replay.log"
+    },
+    "staged_vs_top": "62 names equal, 62 sha256 equal (.temp/lane-patch14/ci-dxb/patches)"
+   },
+   "evidence": [
+    ".temp/lane-patch14/gates.log (62 patches, 0 dup prefix, 0 CR, 0 missing diff --git, 15 allowed no_index, order 0674..0679 preserved)",
+    ".temp/lane-patch14/ci-apply.log (Applying patch: ...0677... at position 60/62; applied=62 skipped=0)",
+    ".temp/lane-patch14/check-log.json (failures=[])",
+    ".temp/lane-patch14/ci-reverse-0677-0679.log (git apply -R -v: 'Applied patch bsd/dev/pandora_bt.c cleanly.'; post-0679-R bt=038bb37, post-0677-R bt=be352ad)"
+   ],
+   "rollback": "mv xnu/patches/0677-pandora-bt-route-0x19-fire-and-forget.patch -> 0633-... only together with 0679 -> 0634-...; then rerun NUMBERS §3 gates, replay --reverse, and rewrite CHAIN.json"
+  },
+  {
+   "number": "0679",
+   "patch": "0679-pandora-bt-route-0x19-quiet-open.patch",
+   "status": "promoted",
+   "source": [
+    ".temp/lane-patch11/orig/0679-no-header-2771.patch",
+    ".temp/lane-patch9/orig/0634-pandora-bt-route-0x19-quiet-open.patch"
+   ],
+   "source_sha256": "e4a7703bd99769b78f42cc13f137257e14704e9c57b254d37a773a8a4167ffb8",
+   "source_bytes": 2771,
+   "lane_index": null,
+   "top_index": null,
+   "top_sha256": "778dff55897bb741bf961c998703a54f44606cbc1f5a2f5007dabf8aa96ead44",
+   "top_bytes": 2828,
+   "payload_identity": "A1 rename kept 0634 bytes frozen; A2 added the missing 'diff --git a/bsd/dev/pandora_bt.c b/bsd/dev/pandora_bt.c' header only - 5 hunks byte-identical (body_unchanged=true, receipt .temp/lane-patch11/apply-a2-receipt.json)",
+   "chain_position": "last BT patch (62/62): pre 038bb37 (= 0677 post) -> post 0bc76a5 (bsd/dev/pandora_bt.c terminal)",
+   "preimage_note": "no index line (allowed no_index); context-only. Reverse verbose 'Applied patch bsd/dev/pandora_bt.c cleanly.' at both ends; forward post equals CHAIN.json terminal 0bc76a5",
+   "promotion_basis": "top-level bytes frozen + A2 header fix, 62/62 packaging-chain replay fwd+rev with index 50/50, CI-equivalent apply log 62/62 applied and 0 skip; no device boot claimed",
+   "ci_gate": {
+    "mode": "host CI-equivalent apply stage: xnu.yml staging (cp xnu/patches/*.patch dxb/patches/) + dxb/build.sh loop (git apply --check -> 'Applying patch:' -> git apply)",
+    "real_job": "none dispatched - host-only lane: no gh CLI on host, PROJ has no git remote; 0 push",
+    "seed_tree": "b503f69a68d52526c4c9101054fbc86dbf4f92ef",
+    "apply_log": ".temp/lane-patch14/ci-apply.log",
+    "apply_result": "62 applied / 0 skipped",
+    "check_log": {
+     "cmd": "python xnu/patches/chain_gate.py check-log .temp/lane-patch14/ci-apply.log --strict-extra",
+     "expected": 62,
+     "applied": 62,
+     "skipped": 0,
+     "failures": [],
+     "file": ".temp/lane-patch14/check-log.json"
+    },
+    "apply_tree": "9f9554eb59a24f173212af29e3ff38a51ea96b96",
+    "manifest_replay_forward": {
+     "patches": 62,
+     "index_ok": 50,
+     "index_steps": 50,
+     "failures": [],
+     "tree": "9f9554eb59a24f173212af29e3ff38a51ea96b96",
+     "log": ".temp/lane-patch14/replay-fwd.log"
+    },
+    "tree_equal": true,
+    "reverse": {
+     "patches": 62,
+     "index_ok": 50,
+     "index_steps": 50,
+     "failures": [],
+     "back_to_seed": "b503f69a68d52526c4c9101054fbc86dbf4f92ef",
+     "log": ".temp/lane-patch14/replay.log"
+    },
+    "staged_vs_top": "62 names equal, 62 sha256 equal (.temp/lane-patch14/ci-dxb/patches)"
+   },
+   "evidence": [
+    ".temp/lane-patch14/gates.log (grep -L '^diff --git' empty after A2)",
+    ".temp/lane-patch14/ci-apply.log (Applying patch: ...0679... at position 62/62; applied=62 skipped=0)",
+    ".temp/lane-patch14/ci-reverse-0677-0679.log (0679_R_rc=0, post-0679-R bt=038bb37)",
+    ".temp/lane-patch14/replay-fwd.log (terminals bsd/dev/pandora_bt.c=0bc76a5, bsd/dev/sweet_usb.c=d69a28e)"
+   ],
+   "rollback": "restore .temp/lane-patch11/orig/0679-no-header-2771.patch over the file (drops only the A2 header); for the number rollback also mv 0679 -> 0634 and 0677 -> 0633, then rerun gates + replay + write-manifest"
+  },
+  {
+   "number": "0724",
+   "patch": "0724-pandora-gpu-smmu-classify.patch",
+   "status": "promoted",
+   "source": [
+    ".temp/gpuopt-gpu-kernel-ci-path/deliverables/0724-pandora-gpu-smmu-classify.patch",
+    ".temp/gpuopt-gpu-ci-changeset/artifacts/0731-gpu-smmu-classify.patch"
+   ],
+   "source_sha256": "18b3315d861c532a4e0bcff2ed10653007dcff06c61a66e7de400ef6d2466dde",
+   "source_bytes": 9378,
+   "top_index": "406425b..0fac49b",
+   "pre_blob": "406425bfb0df0ad6413627581792ddd143494598",
+   "post_blob": "0fac49b6d0f682d180ed727acb0236bf9610f466",
+   "provenance": "kernel_smmu.patch b5472c68/8433B (LAND pin d404ba9c/4180 lines) rebased onto CHAIN 0647 terminal 406425bf; union terminal 0fac49b6/30da0994/4203 lines; byte-identical independent rebase by two lanes; live preflight PASS 75/75 (P7 CHAIN fe866df5, PATCH baea24ee); review agent-29: kernel_smmu clean",
+   "promoted_by": "lead 2026-12-06 unattended"
+  }
+ ],
+ "pending": [
+  {
+   "number": "0657",
+   "patch": "0657-pandora-vidc-uc-qtable-pair.patch",
+   "status": "rebased-not-promoted",
+   "lane_path": ".temp/opt-vidc22/0657-pandora-vidc-uc-qtable-pair.patch",
+   "lane_index_before": "098946b..8187ec0",
+   "lane_index_after": "adc1620..223642b",
+   "backup": ".temp/patchaudit22/backup/0657-lane-098946b.patch",
+   "backup_sha256": "540acf81f225009f252eba47b2097916a4080d8d92177d1f84b2bc15a7dc07ca",
+   "rebased_sha256": "dfde4074aaafa1d92b1d9b747b0f0f062e9dfcc95c6f10bc0e5727482357eb78",
+   "rebased_bytes": 2441,
+   "payload_identity": "strip-index bytes identical to lane source",
+   "applies_on": "adc1620 (post-0656 pack blob), 0 offset, clean -R",
+   "postimage": "223642b (124,397 B pandora_vidc.c)",
+   "promotion_gate": "one device boot with the qtable arm plus qhdr diag readback; until then it stays lane-private, same rule as 0632",
+   "evidence": ".temp/patchaudit22/v0657 (pre adc1620 -> post 223642b, REVERSE_OK)",
+   "promotion_bundle": {
+    "staged_at": ".temp/patchaudit26/promotion/",
+    "patch": "0657-pandora-vidc-uc-qtable-pair.patch",
+    "patch_sha256": "dfde4074aaafa1d92b1d9b747b0f0f062e9dfcc95c6f10bc0e5727482357eb78",
+    "patch_bytes": 2441,
+    "manifest": "CHAIN52.json",
+    "manifest_sha256": "a3f2e639b47dd3ad2af969b614e029f52de6f51a89bfed10ea321b002972567d",
+    "chain_evidence": ".temp/patchaudit26/replay52.out",
+    "chain_result": "52/52 forward, 52/52 reverse, 43/43 index, vidc terminal 223642b, back_to_seed=true",
+    "top_level_unchanged": true,
+    "top_manifest_sha256": "306655f3878a3e2d11cc27e74264dfeb5d670f9042fbc03f21ac527917e78720",
+    "apply": "copy the patch into xnu/patches/ and replace CHAIN.json with CHAIN52.json; then replay --reverse",
+    "rollback": "delete xnu/patches/0657-pandora-vidc-uc-qtable-pair.patch and restore the 51-patch CHAIN.json; 51/51 replay back_to_seed",
+    "proof": ".temp/patchaudit26/promotion_check.json (only added=0657, changed=CHAIN.json; rollback_identical=true)"
+   },
+   "dependents": [
+    {
+     "number": "0658",
+     "patch": "0658-pandora-vidc-smmu-probe.patch",
+     "status": "rebased-not-promoted",
+     "lane_path": ".temp/opt-vidc24/0658-pandora-vidc-smmu-probe.patch",
+     "lane_index": "8187ec0..110285d",
+     "lane_sha256": "f645932bf60500bea6e289b0fbc8d0683fd95edd659a1228e79835173019d1d2",
+     "lane_bytes": 4883,
+     "rebased_path": ".temp/patchaudit26/rebased/0658-pandora-vidc-smmu-probe.patch",
+     "rebased_index": "223642b..84e364f",
+     "rebased_sha256": "01e548c301e77e505325b2e186a6989894e5d763b3a962081ccf776c81e2f0db",
+     "rebased_bytes": 4883,
+     "payload_identity": "strip-index bytes identical to lane source; only the index line changed; 5 hunks; 0 offset on 223642b",
+     "postimage": "84e364f05ff9dcf03b628c61c6c781e71d200be1",
+     "postimage_bytes": 127143,
+     "requires": "rebuild CI on the promoted 52-patch base; vidc24/vidc26 images were built on lane 0657 and are stale"
+    },
+    {
+     "number": "0659",
+     "patch": "0659-pandora-vidc-fsr-mask.patch",
+     "status": "rebased-not-promoted",
+     "lane_path": ".temp/opt-vidc26/0659-pandora-vidc-fsr-mask.patch",
+     "lane_index": "110285d..c9b1553",
+     "lane_sha256": "3e0d60dd42b5cc0cc319b980c33219442823ad65a2a13aeff979204dac5dcb6b",
+     "lane_bytes": 5084,
+     "rebased_path": ".temp/patchaudit26/rebased/0659-pandora-vidc-fsr-mask.patch",
+     "rebased_index": "84e364f..19dff8d",
+     "rebased_sha256": "8ab029434d4556ab8d5f8bd975c853eae6d925efcb421bb5e9b8b100aa630d97",
+     "rebased_bytes": 5084,
+     "payload_identity": "strip-index bytes identical to lane source; only the index line changed; 5 hunks; 0 offset on 84e364f",
+     "postimage": "19dff8dd9dcd6656797f85f50606b4d821e88734",
+     "postimage_bytes": 128257,
+     "requires": "depends on the 0658 rebase; rebuild CI and new 5pass after 0658 is rebuilt"
+    }
+   ]
+  }
+ ]
+}
