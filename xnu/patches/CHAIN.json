@@ -748,6 +748,13 @@
      "post": "5d8e4e8aea61a34b125ef06dbdb5eb41f35e21c4",
      "declared": "550aabd..5d8e4e8",
      "ok": true
+    },
+    {
+     "patch": "0730-pandora-bt-mac-bridge.patch",
+     "pre": "5d8e4e8aea61a34b125ef06dbdb5eb41f35e21c4",
+     "post": "4f7a5b532cdbc24786c80e7647406e7b28835492",
+     "declared": "5d8e4e8..4f7a5b5",
+     "ok": true
     }
    ]
   }
