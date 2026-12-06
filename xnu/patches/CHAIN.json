@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "generated": "2026-12-06T16:59:57.060Z",
+ "generated": "2026-12-06T17:52:16.061Z",
  "generator": "lead hand-built (0729 addition over remote 76-chain)",
  "seed": {
   "tree": "66b0729f36387ee60864c348a4480e88c4588797",
@@ -120,7 +120,7 @@
   },
   {
    "file": "bsd/dev/pandora_bt.c",
-   "terminal": "35c1a396ea14ad650f4918dcd6501eeb8c6ab970",
+   "terminal": "bf36d1911b52666ffbfdf5e02129dfd9911867d2",
    "steps": [
     {
      "patch": "0593-pandora-bt-aseg-ack-retry-probe.patch",
@@ -227,8 +227,8 @@
     {
      "patch": "0729-pandora-bt-dt-mac-diag.patch",
      "pre": "94d7d3e637cd6154272a4f2698e216b34d5ff78c",
-     "post": "35c1a396ea14ad650f4918dcd6501eeb8c6ab970",
-     "declared": "94d7d3e..35c1a39",
+     "post": "bf36d1911b52666ffbfdf5e02129dfd9911867d2",
+     "declared": "94d7d3e..bf36d19",
      "ok": true
     }
    ]
@@ -834,6 +834,6 @@
   "0723-sweetusb-tx-start-reject.patch": "d50171ae0c8951f68c7eb563e0cc6a69872ef1dcd8c35b3dd85f19586899e0a7",
   "0724-pandora-gpu-smmu-classify.patch": "18b3315d861c532a4e0bcff2ed10653007dcff06c61a66e7de400ef6d2466dde",
   "0727-sweetusb-iap2-reject-unlock.patch": "d1c2a99c9fce140aded8be617d9b2ad5b923d3799350d516bd0d24633c0018f1",
-  "0729-pandora-bt-dt-mac-diag.patch": "89094bf474372152029d4dab0acc08ece52c767f7561be72ee2ccb651d97cf12"
+  "0729-pandora-bt-dt-mac-diag.patch": "badaca8c2e262e24a58d3663fa73ec299b8053520b869bd0777500ce5a26fefe"
  }
 }
