@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "generated": "2026-12-06T17:07:41.599Z",
- "generator": "lead (2026-12-06): re-pin for 0727 iap2 reject-unlock (75->76)",
+ "generated": "2026-12-06T17:11:47.034Z",
+ "generator": "lead (2026-12-06): re-pin for 0728 rx-arm-guard (76->77, 0729 archived)",
  "chain_sha256": "e2dd716480a80f3a61b3585979d3de0338a389462894bd616fe4f0ca03f2b220",
  "chain_patch_count": 77,
  "seed": {
