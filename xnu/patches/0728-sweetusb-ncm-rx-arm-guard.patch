@@ -1,0 +1,82 @@
+diff --git a/bsd/dev/sweet_usb.c b/bsd/dev/sweet_usb.c
+index 947fe6e..2354a7e 100755
+--- a/bsd/dev/sweet_usb.c
++++ b/bsd/dev/sweet_usb.c
+@@ -254,6 +254,17 @@ static struct {
+ 	bool        rx_rearm_pending; /* ENDTRANSFER sent; arm on its completion */
+ 	const char *rx_rearm_why;   /* barrier that queued the pending re-arm */
+ 	uint32_t    rx_rsc;         /* resource index from STARTTRANSFER */
++	/*
++	 * EP_NCM_RX arm state.  ud_start_trb() already reports rejection; the
++	 * composite NCM bulk OUT is the one path that used to ignore it (mux
++	 * EP_RX got the 0678/0680 rearm machinery, the TX paths got 0723): a
++	 * rejected arm left the endpoint disarmed with no print and no retry,
++	 * so the RX stream died silently mid-boot.  The main loop re-arms
++	 * while configured and not armed; the counter makes a rejection that
++	 * survives retrying visible in the periodic stats line.
++	 */
++	bool        ncm_rx_armed;           /* an EP_NCM_RX TRB is queued */
++	uint32_t    ncm_rx_arm_rejects;     /* STARTTRANSFER rejections seen */
+ 	/* network */
+ 	ifnet_t     ifp;
+ 	lck_mtx_t  *lock;           /* TX ring and TX endpoint */
+@@ -1694,7 +1705,26 @@ ud_rx_done(void)
+ static void
+ ud_ncm_rx_arm(void)
+ {
+-	ud_start_trb(EP_NCM_RX, UD_TRB_NCM_RX, UD_NCM_RX, UD_FRAME_MAX, TRBCTL_NORMAL);
++	if (ud_start_trb(EP_NCM_RX, UD_TRB_NCM_RX, UD_NCM_RX, UD_FRAME_MAX,
++	    TRBCTL_NORMAL)) {
++		ud.ncm_rx_armed = true;
++		return;
++	}
++	/*
++	 * STARTTRANSFER was rejected: the transfer resource of the TRB that
++	 * just completed is not released yet, or the endpoint was disabled
++	 * under us.  Mux EP_RX learned this lesson in 0678/0680 (rearm
++	 * machinery) and the TX paths in 0723 (print + drop); EP_NCM_RX used
++	 * to arm blindly, so one rejection disarmed the endpoint for the rest
++	 * of the boot with no print and no retry.  Leave armed=false: the
++	 * main loop retries within 1 ms, and a rejection that survives
++	 * retrying shows up in the stats line instead of dying silently.
++	 */
++	ud.ncm_rx_arm_rejects++;
++	if (ud.ncm_rx_arm_rejects == 1 || (ud.ncm_rx_arm_rejects % 1000) == 0) {
++		printf("SWEET USB: ncm rx arm rejected (%u)\n",
++		    ud.ncm_rx_arm_rejects);
++	}
+ }
+ 
+ /* EP_NCM_RX completion: one NTB holding zero or more Ethernet frames. */
+@@ -1704,6 +1734,9 @@ ud_ncm_rx_done(void)
+ 	volatile uint32_t *t = (volatile uint32_t *)(ud.dma + UD_TRB_NCM_RX);
+ 	uint32_t len;
+ 
++	/* This completion retired the TRB: clear the arm state so a rejected
++	 * re-arm below is retried by the main loop instead of persisting. */
++	ud.ncm_rx_armed = false;
+ 	ud_sync(UD_TRB_NCM_RX, 16);
+ 	len = UD_FRAME_MAX - (t[2] & 0xffffff);
+ 	ud_sync(UD_NCM_RX, UD_FRAME_MAX);
+@@ -2290,6 +2323,8 @@ ud_event(uint32_t ev)
+ 			ud.ncm_notify_pending = false;
+ 			ud.ncm_notify_busy = false;
+ 			ud.ncm_notify_speed_owed = false;
++			ud.ncm_rx_armed = false;
++			ud.ncm_rx_arm_rejects = 0;
+ 			ud.ep_halt = 0;
+ 			ud_ncm_sequence = 0;
+ 			ud_ncm_in_max = NCM_NTB_MAX;
+@@ -2432,6 +2467,12 @@ ud_thread(void *arg __unused, wait_result_t wr __unused)
+ 			}
+ 			dwc_wr(GEVNTCOUNT, count);
+ 		}
++		/* Self-heal a rejected EP_NCM_RX arm (see ud_ncm_rx_arm): retry
++		 * at 1 ms granularity while the composite configuration is
++		 * live.  Same thread as the event drain, so no lock needed. */
++		if (ud.configured && ud_is_composite() && !ud.ncm_rx_armed) {
++			ud_ncm_rx_arm();
++		}
+ 		if (ud_has_mux()) {
+ 			ud_apple_tx_kick();
+ 		}

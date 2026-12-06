@@ -1,13 +1,13 @@
 {
  "schema": 1,
- "generated": "2026-12-06T22:29:10+0800",
+ "generated": "2026-12-07T01:38:27+0800",
  "generator": "xnu/patches/chain_gate.py write-manifest",
  "seed": {
   "tree": "66b0729f36387ee60864c348a4480e88c4588797",
   "commit": "HEAD",
   "repo": "/mnt/c/Users/1/Documents/Codex/2026-10-31/wo-x/.temp/patch-stable14/seed-plus"
  },
- "patch_count": 76,
+ "patch_count": 77,
  "patches": [
   "0565-pandora-pas-pil-shm.patch",
   "0569-baseband-qmi-lookup.patch",
@@ -84,7 +84,8 @@
   "0722-sweetusb-ncm-tx-short-packet-cap.patch",
   "0723-sweetusb-tx-start-reject.patch",
   "0724-pandora-gpu-smmu-classify.patch",
-  "0727-sweetusb-iap2-reject-unlock.patch"
+  "0727-sweetusb-iap2-reject-unlock.patch",
+  "0728-sweetusb-ncm-rx-arm-guard.patch"
  ],
  "no_index": [
   "0565-pandora-pas-pil-shm.patch",
@@ -539,7 +540,7 @@
   },
   {
    "file": "bsd/dev/sweet_usb.c",
-   "terminal": "947fe6e66d916545069bea162db3b056af615249",
+   "terminal": "2354a7e945559368510e16f0e527419753f211ff",
    "steps": [
     {
      "patch": "0573-sweetusb-composite.patch",
@@ -652,6 +653,13 @@
      "post": "947fe6e66d916545069bea162db3b056af615249",
      "declared": "91d8c5c..947fe6e",
      "ok": true
+    },
+    {
+     "patch": "0728-sweetusb-ncm-rx-arm-guard.patch",
+     "pre": "947fe6e66d916545069bea162db3b056af615249",
+     "post": "2354a7e945559368510e16f0e527419753f211ff",
+     "declared": "947fe6e..2354a7e",
+     "ok": true
     }
    ]
   },
@@ -744,8 +752,8 @@
    ]
   }
  ],
- "index_steps": 66,
- "index_ok": 66,
+ "index_steps": 67,
+ "index_ok": 67,
  "allow_skip": [],
  "promotions": [],
  "pending": [],
@@ -825,6 +833,7 @@
   "0722-sweetusb-ncm-tx-short-packet-cap.patch": "0373e68b28c0ab5dc04aceb8ac9eb147798584a23d6a8e32a3f97ad4f82d105f",
   "0723-sweetusb-tx-start-reject.patch": "d50171ae0c8951f68c7eb563e0cc6a69872ef1dcd8c35b3dd85f19586899e0a7",
   "0724-pandora-gpu-smmu-classify.patch": "18b3315d861c532a4e0bcff2ed10653007dcff06c61a66e7de400ef6d2466dde",
-  "0727-sweetusb-iap2-reject-unlock.patch": "d1c2a99c9fce140aded8be617d9b2ad5b923d3799350d516bd0d24633c0018f1"
+  "0727-sweetusb-iap2-reject-unlock.patch": "d1c2a99c9fce140aded8be617d9b2ad5b923d3799350d516bd0d24633c0018f1",
+  "0728-sweetusb-ncm-rx-arm-guard.patch": "7d312019fa3dde4361120488b31425e60638fabe21e018c7483f08a230037e3d"
  }
 }
