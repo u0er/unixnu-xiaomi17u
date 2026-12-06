@@ -1,396 +1,396 @@
-name: nezha-xnu-experimental
-
-
-
-on:
-
-  workflow_dispatch:
-
-    inputs:
-
-      macos_version:
-
-        description: macOS release whose xnu to build (13.5 = xnu-8796, iOS 16 era)
-
-        default: "13.5"
-
-      kernel_config:
-
-        description: RELEASE / DEVELOPMENT / DEBUG
-
-        default: DEVELOPMENT
-
-      machine_config:
-
-        description: xnu MACHINE_CONFIG (PANDORA = nezha bring-up using the shared SM8850 platform, 4 KiB pages)
-
-        default: PANDORA
-
-      keep_going:
-
-        description: make -k (collect all compile errors in one run)
-
-        default: "true"
-
-  # no push trigger: every run is started by hand (private-repo macOS minutes are limited)
-
-
-
-concurrency:
-
-  group: xnu-${{ github.ref }}
-
-  cancel-in-progress: true
-
-
-
-env:
-
-  DXB_REPO: https://github.com/blacktop/darwin-xnu-build
-
-  DXB_SHA: 663906528d1cd5ea8fde7de6f16de73db9511549
-
-  MACOS_VERSION: ${{ inputs.macos_version || '13.5' }}
-
-  KERNEL_CONFIG: ${{ inputs.kernel_config || 'DEVELOPMENT' }}
-
-  MACHINE_CONFIG: ${{ inputs.machine_config || 'PANDORA' }}
-
-
-
-jobs:
-
-  build:
-
-    # macos-13 / macos-14 hosted labels are retired (jobs stay queued with
-
-    # runner_id 0 forever).  macos-15-intel is the closest surviving x86_64
-
-    # image.  It has no Xcode 15, so the Deps step selects the oldest Xcode
-
-    # available (16.0) -- watch for iig IORPC.kernelContent ABI differences.
-
-    runs-on: macos-15-intel
-
-    timeout-minutes: 120
-
-    steps:
-
-      - uses: actions/checkout@v4
-
-
-
-      - name: Patch chain preflight
-
-        # Fail in seconds, not after 60 s of macOS minutes: verifies the 78-patch
-
-        # chain, the staging set and the snapshot pins before anything is fetched.
-
-        env:
-
-          EXPECT_COUNT: "78"
-
-          CHAIN_SHA256: 3b93748749955227be567f6e33cbfaf7f9ca6ee77f9950d11125d847ff89d627
-
-          PATCH_SHA256: 5f146364d53d8b9d0fa0dd51033c59ab0a68d44d918bdfb992904a8e335290d0
-
-          GATE_PINS_SHA256: efb2462cc23623b4e80e2c59cc9f0eaaead76001224498e0abbdc6aa7f16b2e7
-
-        run: bash ci/patch_preflight.sh .
-
-
-
-      - name: Fetch build script
-
-        run: |
-
-          git init -q dxb
-
-          git -C dxb fetch -q --depth 1 "$DXB_REPO" "$DXB_SHA"
-
-          git -C dxb checkout -q FETCH_HEAD
-
-          # 12.5-14.3 use the top-level patches dir; ours go next to blacktop's
-
-          cp xnu/patches/*.patch dxb/patches/
-
-          cp -a xnu/patches/seed3 dxb/patches/
-
-          cp xnu/patches/seed3-extra.tar.gz dxb/patches/
-
-          # staging scripts are conditional inputs, not decorations: 0026-stage-hfs.sh
-
-          # stages bsd/sweet_hfs, which 0577/0586 then patch by index. A repo without
-
-          # it applies 61/64 and the chain gate fails, so assert it and copy whatever
-
-          # *.sh exists (glob is null-safe: an unmatched pattern would kill the step
-
-          # under bash -e with "cannot stat 'xnu/patches/*.sh'").
-
-          test -f xnu/patches/0026-stage-hfs.sh
-
-          for f in xnu/patches/*.sh; do
-
-            [ -e "$f" ] || continue
-
-            cp "$f" dxb/patches/
-
-          done
-
-          ls -1 dxb/patches/*.sh | wc -l
-
-          # The staging scripts only run for SWEET; FUXI and PANDORA use the same staged sources
-
-          sed -i '' 's/\[\[ "\${MACHINE_CONFIG:-}" == SWEET \]\]/[[ "${MACHINE_CONFIG:-}" =~ ^(SWEET|FUXI|PANDORA)$ ]]/' dxb/patches/*.sh
-
-          grep -h 'MACHINE_CONFIG:-' dxb/patches/*.sh
-
-          # libfirehose_kernel is built arm64e-only; the SWEET kernel is plain arm64
-
-          sed -i '' 's/ARCHS="x86_64 arm64e" VALID_ARCHS="x86_64 arm64e"/ARCHS="x86_64 arm64e arm64" VALID_ARCHS="x86_64 arm64e arm64"/' dxb/build.sh
-
-          grep -c 'VALID_ARCHS="x86_64 arm64e arm64"' dxb/build.sh
-
-          ls dxb/patches
-
-
-
-      - name: Deps
-
-        run: |
-
-          brew install jq gum bash cmake ninja
-
-          # build.sh only checks that xcodes exists (Xcode is preinstalled); no bottle on macOS 14
-
-          printf '#!/bin/sh\nexit 0\n' | sudo tee /usr/local/bin/xcodes >/dev/null
-
-          sudo chmod +x /usr/local/bin/xcodes
-
-          sw_vers
-
-          ls -d /Applications/Xcode*.app
-
-          XC=$(ls -d /Applications/Xcode_*.app | sort -V | head -1)
-
-          echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"
-
-          sudo xcode-select -s "$XC"
-
-          xcodebuild -version
-
-          xcrun --find iig
-
-
-
-      - name: Build
-
-        working-directory: dxb
-
-        env:
-
-          # force MakeInc.def down the non-host branch; otherwise PANDORA is filtered out
-
-          RC_ProjectName: xnu
-
-          # keep going after errors so one run reports every compile failure
-
-          MAKEFLAGS: ${{ inputs.keep_going == 'false' && '' || '-k' }}
-
-        shell: bash
-
-        run: bash build.sh 2>&1 | tee dxb-build.log
-
-
-
-      - name: Assert chain applied
-
-        # dxb/build.sh turns a failed patch into "Skipping patch ..." and keeps
-
-        # going, so a drifted stock series can silently drop our hunks while the
-
-        # job still goes green. The captured build log is the only place that
-
-        # skip is visible; assert it, then pin the tree the chain left behind.
-
-        #
-
-        # `always()` plus the collected exit code are the point: `run: |` is
-
-        # executed by `bash -e`, so a failure in the first gate used to end the
-
-        # step and the tree gate never ran -- a log skip and a dirty tree in the
-
-        # same run only ever showed the skip, and out/apply-result.json was
-
-        # never written for the dirty tree. All four gates now run; the step
-
-        # still fails, with the last non-zero code.
-
-        if: always()
-
-        run: |
-
-          rc=0
-
-          python3 ci/accept_run68.py dxb/dxb-build.log || rc=$?
-
-          python3 xnu/patches/chain_gate.py check-log dxb/dxb-build.log || rc=$?
-
-          python3 xnu/patches/spine_gate.py log dxb/dxb-build.log || rc=$?
-
-          python3 ci/apply_result.py dxb/xnu --manifest xnu/patches/CHAIN.json --json out/apply-result.json || rc=$?
-
-          exit $rc
-
-
-
-      - name: Package build tree for local compiles
-
-        if: always()
-
-        run: |
-
-          # Generated headers, config option headers, mig output and the patched
-
-          # source: enough to re-run any single compile command from the log locally.
-
-          SDK=$(xcrun --sdk macosx --show-sdk-path)
-
-          mkdir -p sdk-kernel-platform
-
-          cp -R "$SDK/System/Library/Frameworks/Kernel.framework/Versions/A/PrivateHeaders/platform" sdk-kernel-platform/ || true
-
-          tar czf buildtree.tgz \
-
-            --exclude='*.o' --exclude='*.cpo' --exclude='*.a' --exclude='*.dSYM' --exclude='*.unstripped' \
-
-            --exclude='kernel.development.*' --exclude='.git' \
-
-            -C dxb build/xnu.obj fakeroot/usr/local/include xnu \
-
-            -C .. sdk-kernel-platform
-
-          ls -la buildtree.tgz
-
-
-
-      - uses: actions/upload-artifact@v4
-
-        if: always()
-
-        with:
-
-          name: xnu-buildtree
-
-          path: buildtree.tgz
-
-          retention-days: 7
-
-
-
-      - name: Inspect closed KDK support libs
-
-        if: always()
-
-        run: |
-
-          mkdir -p out/kdk-libs
-
-          for lib in /Library/Developer/KDKs/*/System/Library/KernelSupport/lib*.a; do
-
-            b=$(basename "$lib" .a)
-
-            ar t "$lib" > "out/kdk-libs/$b.members.txt" 2>&1 || true
-
-            nm -m "$lib" > "out/kdk-libs/$b.nm.txt" 2>&1 || true
-
-            lipo -info "$lib" >> out/kdk-libs/arch.txt 2>&1 || true
-
-          done
-
-          ls -la out/kdk-libs
-
-
-
-      - name: Package objects for local relinks
-
-        if: always()
-
-        run: |
-
-          # Every object, file list and export list of the kernel link, plus the two link
-
-          # libraries that only Xcode/blacktop have: wsl/local_relink.sh recompiles changed
-
-          # files and relinks with cctools-port ld64 on Linux.
-
-          O=dxb/build/xnu.obj
-
-          mkdir -p linklibs
-
-          cp dxb/fakeroot/usr/local/lib/kernel/libfirehose_kernel.a linklibs/ || true
-
-          TC=$(dirname "$(xcrun --find clang)")/..
-
-          find "$TC" "$(xcrun --sdk macosx --show-sdk-path)" -name '*cc_kext*' 2>/dev/null | tee linklibs/cc_kext_paths.txt
-
-          while read -r f; do cp "$f" linklibs/ || true; done < linklibs/cc_kext_paths.txt
-
-          (cd $O && find . -type f \( -name '*.o' -o -name '*.cpo' -o -name '*.filelist' -o -name '*.exp' -o -name 'symbolsets.plist' \)) > objlist.txt
-
-          wc -l objlist.txt
-
-          tar czf objects.tgz -C $O -T objlist.txt
-
-          tar czf linklibs.tgz linklibs
-
-          ls -la objects.tgz linklibs.tgz linklibs
-
-
-
-      - uses: actions/upload-artifact@v4
-
-        if: always()
-
-        with:
-
-          name: xnu-objects
-
-          path: |
-
-            objects.tgz
-
-            linklibs.tgz
-
-          retention-days: 7
-
-
-
-      - name: Collect
-
-        if: always()
-
-        run: |
-
-          mkdir -p out
-
-          cp -R dxb/fakeroot/System/Library/Kernels/. out/ 2>/dev/null || true
-
-          ls -la out
-
-
-
-      - uses: actions/upload-artifact@v4
-
-        if: always()
-
-        with:
-
-          name: xnu-kernel
-
-          path: out/
-
-          if-no-files-found: warn
-
+name: nezha-xnu-experimental
+
+
+
+on:
+
+  workflow_dispatch:
+
+    inputs:
+
+      macos_version:
+
+        description: macOS release whose xnu to build (13.5 = xnu-8796, iOS 16 era)
+
+        default: "13.5"
+
+      kernel_config:
+
+        description: RELEASE / DEVELOPMENT / DEBUG
+
+        default: DEVELOPMENT
+
+      machine_config:
+
+        description: xnu MACHINE_CONFIG (PANDORA = nezha bring-up using the shared SM8850 platform, 4 KiB pages)
+
+        default: PANDORA
+
+      keep_going:
+
+        description: make -k (collect all compile errors in one run)
+
+        default: "true"
+
+  # no push trigger: every run is started by hand (private-repo macOS minutes are limited)
+
+
+
+concurrency:
+
+  group: xnu-${{ github.ref }}
+
+  cancel-in-progress: true
+
+
+
+env:
+
+  DXB_REPO: https://github.com/blacktop/darwin-xnu-build
+
+  DXB_SHA: 663906528d1cd5ea8fde7de6f16de73db9511549
+
+  MACOS_VERSION: ${{ inputs.macos_version || '13.5' }}
+
+  KERNEL_CONFIG: ${{ inputs.kernel_config || 'DEVELOPMENT' }}
+
+  MACHINE_CONFIG: ${{ inputs.machine_config || 'PANDORA' }}
+
+
+
+jobs:
+
+  build:
+
+    # macos-13 / macos-14 hosted labels are retired (jobs stay queued with
+
+    # runner_id 0 forever).  macos-15-intel is the closest surviving x86_64
+
+    # image.  It has no Xcode 15, so the Deps step selects the oldest Xcode
+
+    # available (16.0) -- watch for iig IORPC.kernelContent ABI differences.
+
+    runs-on: macos-15-intel
+
+    timeout-minutes: 120
+
+    steps:
+
+      - uses: actions/checkout@v4
+
+
+
+      - name: Patch chain preflight
+
+        # Fail in seconds, not after 60 s of macOS minutes: verifies the 78-patch
+
+        # chain, the staging set and the snapshot pins before anything is fetched.
+
+        env:
+
+          EXPECT_COUNT: "78"
+
+          CHAIN_SHA256: 9b607ed73e7375019ff13aa03cf638ddd5b101abeef9489fd0d3580168a9acea
+
+          PATCH_SHA256: 60e15d758f07ddf1d0229e03903a551ec9faf51515a7392c6bcc3c738858d898
+
+          GATE_PINS_SHA256: efb2462cc23623b4e80e2c59cc9f0eaaead76001224498e0abbdc6aa7f16b2e7
+
+        run: bash ci/patch_preflight.sh .
+
+
+
+      - name: Fetch build script
+
+        run: |
+
+          git init -q dxb
+
+          git -C dxb fetch -q --depth 1 "$DXB_REPO" "$DXB_SHA"
+
+          git -C dxb checkout -q FETCH_HEAD
+
+          # 12.5-14.3 use the top-level patches dir; ours go next to blacktop's
+
+          cp xnu/patches/*.patch dxb/patches/
+
+          cp -a xnu/patches/seed3 dxb/patches/
+
+          cp xnu/patches/seed3-extra.tar.gz dxb/patches/
+
+          # staging scripts are conditional inputs, not decorations: 0026-stage-hfs.sh
+
+          # stages bsd/sweet_hfs, which 0577/0586 then patch by index. A repo without
+
+          # it applies 61/64 and the chain gate fails, so assert it and copy whatever
+
+          # *.sh exists (glob is null-safe: an unmatched pattern would kill the step
+
+          # under bash -e with "cannot stat 'xnu/patches/*.sh'").
+
+          test -f xnu/patches/0026-stage-hfs.sh
+
+          for f in xnu/patches/*.sh; do
+
+            [ -e "$f" ] || continue
+
+            cp "$f" dxb/patches/
+
+          done
+
+          ls -1 dxb/patches/*.sh | wc -l
+
+          # The staging scripts only run for SWEET; FUXI and PANDORA use the same staged sources
+
+          sed -i '' 's/\[\[ "\${MACHINE_CONFIG:-}" == SWEET \]\]/[[ "${MACHINE_CONFIG:-}" =~ ^(SWEET|FUXI|PANDORA)$ ]]/' dxb/patches/*.sh
+
+          grep -h 'MACHINE_CONFIG:-' dxb/patches/*.sh
+
+          # libfirehose_kernel is built arm64e-only; the SWEET kernel is plain arm64
+
+          sed -i '' 's/ARCHS="x86_64 arm64e" VALID_ARCHS="x86_64 arm64e"/ARCHS="x86_64 arm64e arm64" VALID_ARCHS="x86_64 arm64e arm64"/' dxb/build.sh
+
+          grep -c 'VALID_ARCHS="x86_64 arm64e arm64"' dxb/build.sh
+
+          ls dxb/patches
+
+
+
+      - name: Deps
+
+        run: |
+
+          brew install jq gum bash cmake ninja
+
+          # build.sh only checks that xcodes exists (Xcode is preinstalled); no bottle on macOS 14
+
+          printf '#!/bin/sh\nexit 0\n' | sudo tee /usr/local/bin/xcodes >/dev/null
+
+          sudo chmod +x /usr/local/bin/xcodes
+
+          sw_vers
+
+          ls -d /Applications/Xcode*.app
+
+          XC=$(ls -d /Applications/Xcode_*.app | sort -V | head -1)
+
+          echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"
+
+          sudo xcode-select -s "$XC"
+
+          xcodebuild -version
+
+          xcrun --find iig
+
+
+
+      - name: Build
+
+        working-directory: dxb
+
+        env:
+
+          # force MakeInc.def down the non-host branch; otherwise PANDORA is filtered out
+
+          RC_ProjectName: xnu
+
+          # keep going after errors so one run reports every compile failure
+
+          MAKEFLAGS: ${{ inputs.keep_going == 'false' && '' || '-k' }}
+
+        shell: bash
+
+        run: bash build.sh 2>&1 | tee dxb-build.log
+
+
+
+      - name: Assert chain applied
+
+        # dxb/build.sh turns a failed patch into "Skipping patch ..." and keeps
+
+        # going, so a drifted stock series can silently drop our hunks while the
+
+        # job still goes green. The captured build log is the only place that
+
+        # skip is visible; assert it, then pin the tree the chain left behind.
+
+        #
+
+        # `always()` plus the collected exit code are the point: `run: |` is
+
+        # executed by `bash -e`, so a failure in the first gate used to end the
+
+        # step and the tree gate never ran -- a log skip and a dirty tree in the
+
+        # same run only ever showed the skip, and out/apply-result.json was
+
+        # never written for the dirty tree. All four gates now run; the step
+
+        # still fails, with the last non-zero code.
+
+        if: always()
+
+        run: |
+
+          rc=0
+
+          python3 ci/accept_run68.py dxb/dxb-build.log || rc=$?
+
+          python3 xnu/patches/chain_gate.py check-log dxb/dxb-build.log || rc=$?
+
+          python3 xnu/patches/spine_gate.py log dxb/dxb-build.log || rc=$?
+
+          python3 ci/apply_result.py dxb/xnu --manifest xnu/patches/CHAIN.json --json out/apply-result.json || rc=$?
+
+          exit $rc
+
+
+
+      - name: Package build tree for local compiles
+
+        if: always()
+
+        run: |
+
+          # Generated headers, config option headers, mig output and the patched
+
+          # source: enough to re-run any single compile command from the log locally.
+
+          SDK=$(xcrun --sdk macosx --show-sdk-path)
+
+          mkdir -p sdk-kernel-platform
+
+          cp -R "$SDK/System/Library/Frameworks/Kernel.framework/Versions/A/PrivateHeaders/platform" sdk-kernel-platform/ || true
+
+          tar czf buildtree.tgz \
+
+            --exclude='*.o' --exclude='*.cpo' --exclude='*.a' --exclude='*.dSYM' --exclude='*.unstripped' \
+
+            --exclude='kernel.development.*' --exclude='.git' \
+
+            -C dxb build/xnu.obj fakeroot/usr/local/include xnu \
+
+            -C .. sdk-kernel-platform
+
+          ls -la buildtree.tgz
+
+
+
+      - uses: actions/upload-artifact@v4
+
+        if: always()
+
+        with:
+
+          name: xnu-buildtree
+
+          path: buildtree.tgz
+
+          retention-days: 7
+
+
+
+      - name: Inspect closed KDK support libs
+
+        if: always()
+
+        run: |
+
+          mkdir -p out/kdk-libs
+
+          for lib in /Library/Developer/KDKs/*/System/Library/KernelSupport/lib*.a; do
+
+            b=$(basename "$lib" .a)
+
+            ar t "$lib" > "out/kdk-libs/$b.members.txt" 2>&1 || true
+
+            nm -m "$lib" > "out/kdk-libs/$b.nm.txt" 2>&1 || true
+
+            lipo -info "$lib" >> out/kdk-libs/arch.txt 2>&1 || true
+
+          done
+
+          ls -la out/kdk-libs
+
+
+
+      - name: Package objects for local relinks
+
+        if: always()
+
+        run: |
+
+          # Every object, file list and export list of the kernel link, plus the two link
+
+          # libraries that only Xcode/blacktop have: wsl/local_relink.sh recompiles changed
+
+          # files and relinks with cctools-port ld64 on Linux.
+
+          O=dxb/build/xnu.obj
+
+          mkdir -p linklibs
+
+          cp dxb/fakeroot/usr/local/lib/kernel/libfirehose_kernel.a linklibs/ || true
+
+          TC=$(dirname "$(xcrun --find clang)")/..
+
+          find "$TC" "$(xcrun --sdk macosx --show-sdk-path)" -name '*cc_kext*' 2>/dev/null | tee linklibs/cc_kext_paths.txt
+
+          while read -r f; do cp "$f" linklibs/ || true; done < linklibs/cc_kext_paths.txt
+
+          (cd $O && find . -type f \( -name '*.o' -o -name '*.cpo' -o -name '*.filelist' -o -name '*.exp' -o -name 'symbolsets.plist' \)) > objlist.txt
+
+          wc -l objlist.txt
+
+          tar czf objects.tgz -C $O -T objlist.txt
+
+          tar czf linklibs.tgz linklibs
+
+          ls -la objects.tgz linklibs.tgz linklibs
+
+
+
+      - uses: actions/upload-artifact@v4
+
+        if: always()
+
+        with:
+
+          name: xnu-objects
+
+          path: |
+
+            objects.tgz
+
+            linklibs.tgz
+
+          retention-days: 7
+
+
+
+      - name: Collect
+
+        if: always()
+
+        run: |
+
+          mkdir -p out
+
+          cp -R dxb/fakeroot/System/Library/Kernels/. out/ 2>/dev/null || true
+
+          ls -la out
+
+
+
+      - uses: actions/upload-artifact@v4
+
+        if: always()
+
+        with:
+
+          name: xnu-kernel
+
+          path: out/
+
+          if-no-files-found: warn
+

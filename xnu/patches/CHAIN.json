@@ -85,8 +85,8 @@
   "0723-sweetusb-tx-start-reject.patch",
   "0724-pandora-gpu-smmu-classify.patch",
   "0727-sweetusb-iap2-reject-unlock.patch",
-  "0730-pandora-bt-mac-bridge.patch",
-  "0729-pandora-bt-dt-mac-diag.patch"
+  "0729-pandora-bt-dt-mac-diag.patch",
+  "0730-pandora-bt-mac-bridge.patch"
  ],
  "no_index": [
   "0565-pandora-pas-pil-shm.patch",
