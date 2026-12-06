@@ -1,0 +1,227 @@
+diff --git a/bsd/dev/pandora_adsp.c b/bsd/dev/pandora_adsp.c
+--- a/bsd/dev/pandora_adsp.c
++++ b/bsd/dev/pandora_adsp.c
+@@ -865,6 +865,138 @@
+ }
+ 
+ /*
++ * Low (<4 GiB) PIL metadata window for PAS_INIT_IMAGE.
++ *
++ * WHY THIS EXISTS
++ * ---------------
++ * INIT_IMAGE rejects the metadata blob with 0xffcfffbb (-3145797, "invalid parameter") when the
++ * blob is not below 4 GiB.  An unconstrained kmem_alloc_contig() lands at ~35 GiB on this phone
++ * because the entire low 4 GiB is platform carveout, and a ppnum ceiling ladder is a set of
++ * failing requests rather than an allocator (measured 2026-11-21 on the modem path: every ceiling
++ * up to 4 GiB failed).  What does work is a reservation the loader already makes:
++ * /chosen pandora-pil-shm = {pa, size}, 0x40000 bytes of 4 KiB pages below 4 GiB, sitting in the
++ * free DRAM hole outside /chosen dram-base, so XNU never allocates from it.
++ *
++ * This used to live in pandora_pas.c, which is a local experiment module and is NOT part of the
++ * CI kernel; the shipping kernel only has this file.  The window is therefore mapped here, once,
++ * with the same idiom as the DSP buffer below (ad_shm_setup()).
++ *
++ * SLAB DISCIPLINE
++ * ---------------
++ * One slab per pas id (slot = pas % AD_PIL_SLOTS), matching build_c0_image.py's 16 x 16 KiB
++ * layout.  A slab is never handed to a second pas while the first still holds it, and a reload of
++ * the same pas reuses its own slab.  The mapping is VM_WIMG_IO (device memory): it is written with
++ * volatile word stores and must NOT be passed to bzero()/memcpy(), which emit dc zva and fault
++ * with an alignment abort on this mapping (observed 2026-11-25, ESR 0x96000061).
++ */
++#define AD_PIL_SLAB   (16u << 10)
++#define AD_PIL_SLOTS  16
++#define AD_PIL_SIZE   ((uint64_t)AD_PIL_SLOTS * AD_PIL_SLAB)
++
++static vm_offset_t ad_pil_va;
++static uint64_t ad_pil_pa;
++static bool ad_pil_tried;
++static bool ad_pil_held[AD_PIL_SLOTS];
++static unsigned ad_pil_owner[AD_PIL_SLOTS];
++
++static void
++ad_pil_setup(void)
++{
++	DTEntry chosen;
++	const uint64_t *r;
++	unsigned int size;
++
++	ad_pil_tried = true;
++	if (SecureDTLookupEntry(NULL, "/chosen", &chosen) != kSuccess ||
++	    SecureDTGetProperty(chosen, "pandora-pil-shm", (void const **)&r, &size) != kSuccess ||
++	    size != 16) {
++		printf("PANDORA ADSP: no pandora-pil-shm in the ADT: metadata uses the kernel allocator\n");
++		return;
++	}
++	if (!r[1] || ((r[0] | r[1]) & 0xfff) || r[1] < AD_PIL_SIZE || r[0] + r[1] > (1ull << 32)) {
++		printf("PANDORA ADSP: pandora-pil-shm %#llx + %#llx is not %llu bytes of 4 KiB pages "
++		    "below 4 GiB: metadata uses the kernel allocator\n", r[0], r[1],
++		    (unsigned long long)AD_PIL_SIZE);
++		return;
++	}
++	vm_offset_t va = ad_map(r[0], AD_PIL_SIZE, VM_WIMG_IO);
++	if (!va) {
++		printf("PANDORA ADSP: pandora-pil-shm %#llx + %#llx not mapped\n", r[0],
++		    (unsigned long long)AD_PIL_SIZE);
++		return;
++	}
++	ad_pil_va = va;
++	ad_pil_pa = r[0];
++	printf("PANDORA ADSP: PIL metadata window %#llx + %#llx below 4 GiB, %u slabs of %u bytes\n",
++	    r[0], (unsigned long long)AD_PIL_SIZE, (unsigned)AD_PIL_SLOTS, (unsigned)AD_PIL_SLAB);
++}
++
++/* This pas's slab, or 0 when the window is absent/too small/slot is live for another pas. */
++static vm_offset_t
++ad_pil_take(unsigned pas, uint64_t size, uint64_t *pa)
++{
++	unsigned slot = pas % AD_PIL_SLOTS;
++
++	if (!ad_pil_tried) {
++		ad_pil_setup();
++	}
++	if (!ad_pil_va) {
++		return 0;
++	}
++	if (size > AD_PIL_SLAB) {
++		printf("PANDORA ADSP: pas %u metadata is %llu bytes, more than a %u-byte slab\n", pas,
++		    (unsigned long long)size, (unsigned)AD_PIL_SLAB);
++		return 0;
++	}
++	if (ad_pil_held[slot] && ad_pil_owner[slot] != pas) {
++		printf("PANDORA ADSP: PIL slab %u is live for pas %u: pas %u falls back to the "
++		    "kernel allocator\n", slot, ad_pil_owner[slot], pas);
++		return 0;
++	}
++	ad_pil_held[slot] = true;
++	ad_pil_owner[slot] = pas;
++	*pa = ad_pil_pa + (uint64_t)slot * AD_PIL_SLAB;
++	return ad_pil_va + (uint64_t)slot * AD_PIL_SLAB;
++}
++
++static void
++ad_pil_put(unsigned pas)
++{
++	unsigned slot = pas % AD_PIL_SLOTS;
++
++	if (ad_pil_held[slot] && ad_pil_owner[slot] == pas) {
++		ad_pil_held[slot] = false;
++	}
++}
++
++/* bzero()/memcpy() must not touch VM_WIMG_IO: 4-byte volatile stores only (see the header comment). */
++static void
++ad_pil_store(vm_offset_t md, uint32_t off, const void *src, uint32_t n)
++{
++	const uint8_t *s = (const uint8_t *)src;
++	vm_offset_t at = md + off;
++	uint32_t done = 0;
++
++	while (done < n && (at & 3)) {
++		*(volatile uint8_t *)(void *)at = s[done];
++		at++;
++		done++;
++	}
++	while (n - done >= 4) {
++		*(volatile uint32_t *)(void *)at = (uint32_t)s[done] |
++		    ((uint32_t)s[done + 1] << 8) | ((uint32_t)s[done + 2] << 16) |
++		    ((uint32_t)s[done + 3] << 24);
++		at += 4;
++		done += 4;
++	}
++	while (done < n) {
++		*(volatile uint8_t *)(void *)at = s[done];
++		at++;
++		done++;
++	}
++}
++
++/*
+  * One image: metadata to TrustZone through an SHM bridge, init, mem setup, segments into
+  * the carveout. The bridge handle is returned for deletion after the reset.
+  */
+@@ -937,20 +1069,50 @@
+ 	 * so a seed without the window behaves exactly as before.
+ 	 */
+ 	vm_offset_t md = 0;
+-	if (kmem_alloc_contig(kernel_map, &md, (vm_size_t)md_size, PAGE_MASK, 0, 0,
+-	    KMA_DATA | KMA_ZERO | KMA_PERMANENT, VM_KERN_MEMORY_IOKIT) != KERN_SUCCESS) {
+-		return ENOMEM;
+-	}
+-	uint64_t md_pa = ptoa_64(pmap_find_phys(kernel_pmap, (addr64_t)md));
+-	memcpy((void *)md, hdr, ehdr_size);
+-	if (ehdr_size + hash_size == mdt.size) {
+-		memcpy((void *)(md + ehdr_size), hdr + ehdr_size, hash_size);
+-	} else if ((uint64_t)ph[hash].p_offset + hash_size <= mdt.size) {
+-		memcpy((void *)(md + ehdr_size), hdr + ph[hash].p_offset, hash_size);
+-	} else if ((err = mdt_segment(base, part, &mdt, &ph[hash], hash, (void *)(md + ehdr_size)))) {
+-		return err;
++	uint64_t md_pa = 0;
++	/*
++	 * The hash segment must be reachable through fw_pread() for the window path: that
++	 * reader copies with memcpy(), which must not touch VM_WIMG_IO.  Both firmwares we
++	 * ship keep it inline in the .mbn (0x258000 + 0x148c == size), but an image that
++	 * stores it as a separate .bNN segment takes the allocator path instead of faulting.
++	 */
++	bool inline_hash = (ehdr_size + hash_size == mdt.size) ||
++	    ((uint64_t)ph[hash].p_offset + hash_size <= mdt.size);
++	bool low = false;
++	if (inline_hash) {
++		md = ad_pil_take(pas, md_size, &md_pa);
++		low = md != 0;
++	}
++	if (!low) {
++		if (kmem_alloc_contig(kernel_map, &md, (vm_size_t)md_size, PAGE_MASK, 0, 0,
++		    KMA_DATA | KMA_ZERO | KMA_PERMANENT, VM_KERN_MEMORY_IOKIT) != KERN_SUCCESS) {
++			return ENOMEM;
++		}
++		md_pa = ptoa_64(pmap_find_phys(kernel_pmap, (addr64_t)md));
+ 	}
+-	flush_dcache64((addr64_t)md_pa, (unsigned)md_size, TRUE);
++	if (low) {
++		/* inline_hash guarantees one of these two, so the .bNN segment reader is never
++		 * used on device memory. */
++		ad_pil_store(md, 0, hdr, ehdr_size);
++		if (ehdr_size + hash_size == mdt.size) {
++			ad_pil_store(md, ehdr_size, hdr + ehdr_size, hash_size);
++		} else {
++			ad_pil_store(md, ehdr_size, hdr + ph[hash].p_offset, hash_size);
++		}
++	} else {
++		memcpy((void *)md, hdr, ehdr_size);
++		if (ehdr_size + hash_size == mdt.size) {
++			memcpy((void *)(md + ehdr_size), hdr + ehdr_size, hash_size);
++		} else if ((uint64_t)ph[hash].p_offset + hash_size <= mdt.size) {
++			memcpy((void *)(md + ehdr_size), hdr + ph[hash].p_offset, hash_size);
++		} else if ((err = mdt_segment(base, part, &mdt, &ph[hash], hash,
++		    (void *)(md + ehdr_size)))) {
++			return err;
++		}
++		flush_dcache64((addr64_t)md_pa, (unsigned)md_size, TRUE);
++	}
++	printf("PANDORA ADSP: pas %u metadata blob %#llx (%s)\n", pas, md_pa,
++	    low ? "reserved below 4 GiB" : "kernel allocator");
+ 	/*
+ 	 * No SHM bridge of our own: the SM8850 kernel's qcom_scm_pas_init_image says the
+ 	 * hypervisor creates the bridge for PIL metadata itself and that a buffer already in
+@@ -959,11 +1121,18 @@
+ 	struct scm_res r;
+ 	*bridge = 0;
+ 	scm_smc(SCM_FN(2, 1), SCM_ARGS(2) | (SCM_RW << 6), pas, md_pa, 0, 0, &r);
+-	/* The blob's physical address is printed because the modem path's is above 4 GiB and is
+-	 * refused while this one is accepted: the two have to be comparable in one log. */
++	/* The blob address is logged because two facts depend on it: it must be below 4 GiB
++	 * (see the allocation comment above), and it has to be comparable with the ADI/DTB
++	 * path's in a single log when one of them regresses. */
+ 	printf("PANDORA ADSP: pas %u init_image (%u bytes, blob %#llx) -> a0 %#llx (%d) a1 %#llx\n",
+ 	    pas, ehdr_size + hash_size, md_pa, r.a0, (int)(int32_t)r.a0, r.a1);
+ 	if (r.a0 || r.a1) {
++		/* TZ rejected the blob and therefore holds no reference to it, so the slot may
++		 * be reused by a retry of this pas (pas_load_auth_src does retry: pack, then
++		 * firmware container). */
++		if (low) {
++			ad_pil_put(pas);
++		}
+ 		return EIO;
+ 	}
+ 	if (reloc) {
