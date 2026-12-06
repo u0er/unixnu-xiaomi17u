@@ -1,0 +1,80 @@
+diff --git a/iokit/Kernel/arm/SweetFramebuffer.cpp b/iokit/Kernel/arm/SweetFramebuffer.cpp
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+index 5d8e4e8aea..4f7a5b532c 100644
+@@ -2823,3 +2823,32 @@
+ 	return ret;
+ }
+ #endif /* SWEET */
++
++/* P5-lite v2: pandora_bt MAC bridge (review fixes applied). The BSD driver (C)
++ * reads the DT node's local-mac-address and calls this; we mirror the value
++ * onto the IOPlatform nub that bluetoothd matches. F1: nameMatching (the
++ * IONameMatchKey face, the same as the daemon's IOServiceNameMatching) instead
++ * of serviceMatching (the class match that can never hit IOPlatformDevice).
++ * F5: bounded retry (10 x 100ms) for the asynchronous nub matched-state.
++ * F6: single target "bluetooth" (the marconi-bt name is unreachable). */
++extern "C" void pandora_bt_mac_bridge_impl(const unsigned char *mac, unsigned int len)
++{
++	if (!mac || len != 6) return;
++	const char *name = "bluetooth";
++	for (int attempt = 0; attempt < 10; attempt++) {
++		OSDictionary *d = IOService::nameMatching(name);
++		if (!d) { IOSleep(100); continue; }
++		IOService *svc = IOService::copyMatchingService(d);
++		d->release();
++		if (!svc) { IOSleep(100); continue; }
++		OSData *data = OSData::withBytes(mac, 6);
++		if (data) {
++			svc->setProperty("local-mac-address", data);
++			data->release();
++			IOLog("PANDORA BT: mac bridge: set local-mac-address on %s\n", name);
++		}
++		svc->release();
++		return;
++	}
++	IOLog("PANDORA BT: mac bridge: nub not matched after retries\n");
++}
+diff --git a/bsd/dev/pandora_bt.c b/bsd/dev/pandora_bt.c
+--- a/bsd/dev/pandora_bt.c
++++ b/bsd/dev/pandora_bt.c
+index 94d7d3e637..ede9b2c73b 100644
+@@ -108,6 +108,7 @@
+ #include <kern/sched_prim.h>
+ #include <machine/machine_routines.h>
+ #include <pexpert/pexpert.h>
++#include <pexpert/device_tree.h>
+ #include <vm/vm_kern.h>
+ #include <vm/pmap.h>
+ 
+@@ -6953,6 +6954,30 @@
+ 	(void)result;
+ 	printf("PANDORA BT: thread start level=%d\n", bt_level);
+ 	pandora_log_sync();
++	/* P5-lite v2: DT-side local-mac-address truth + nub bridge. bluetoothd reads
++   the IODeviceTree plane with options=1 (no PARENTS) on the matched nub and
++   dies with errx(0, No bluetooth on this device) when the 6 bytes read
++   all-zero. Read the DT source here and mirror it onto the nub via the
++   SweetFramebuffer.cpp C++ bridge so the daemon finds a serializable value. */
++	{
++		DTEntry e = (DTEntry)0;
++		if (SecureDTLookupEntry((DTEntry)0, "/arm-io/bluetooth", &e) == kSuccess) {
++			void const *v = NULL;
++			unsigned int sz = 0;
++			if (SecureDTGetProperty(e, "local-mac-address", &v, &sz) == kSuccess && v && sz >= 6) {
++				unsigned char const *b = (unsigned char const *)v;
++				printf("PANDORA BT: DT local-mac-address len=%u val=%02x:%02x:%02x:%02x:%02x:%02x\n",
++				    sz, b[0], b[1], b[2], b[3], b[4], b[5]);
++				extern void pandora_bt_mac_bridge_impl(const unsigned char *, unsigned int);
++				pandora_bt_mac_bridge_impl(b, 6);
++			} else {
++				printf("PANDORA BT: DT local-mac-address lookup failed (v=%p sz=%u)\n", v, sz);
++			}
++		} else {
++			printf("PANDORA BT: DT /arm-io/bluetooth lookup failed\n");
++		}
++		pandora_log_sync();
++	}
+ 	if (bt_map_all()) {
+ 		printf("PANDORA BT: map_all FAILED\n");
+ 		pandora_log_sync();

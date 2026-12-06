@@ -1,9 +1,9 @@
 {
  "schema": 1,
- "generated": "2026-12-06T17:56:08.099Z",
- "generator": "lead (2026-12-07): 76-chain + 0728 independent branch (76->77)",
- "chain_sha256": "e5a000cb873eac3044693c22b2e6ef5b0c4126234779a3353d560e014d65c208",
- "chain_patch_count": 77,
+ "generated": "2026-12-06T21:30:46.512Z",
+ "generator": "sl-land-0537 (agent-183, 2026-12-07): re-pin for 0537 appsync-user-trust landing (77->78, withindex+sentinel-pre CI mode)",
+ "chain_sha256": "09849ef90badf3ed21b40a1c6f500787fbd2bb63f29a2c9397cd4a31b62b914d",
+ "chain_patch_count": 78,
  "seed": {
   "repo": ".temp/patch-stable14/seed-plus",
   "commit": "HEAD",
@@ -79,11 +79,10 @@
  "interleaving": {
   "note": "spine members are not contiguous in chain order; a range-based gate would be wrong",
   "chain_index": [
-   24,
-   26,
-   31,
+   25,
+   27,
    32,
-   35,
+   33,
    36,
    37,
    38,
@@ -91,9 +90,14 @@
    40,
    41,
    42,
-   45,
-   59,
-   61
+   43,
+   46,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65
   ]
  }
 }
