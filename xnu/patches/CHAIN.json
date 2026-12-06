@@ -1,13 +1,13 @@
 {
  "schema": 1,
- "generated": "2026-12-06T14:34:04+0800",
+ "generated": "2026-12-06T14:42:49+0800",
  "generator": "xnu/patches/chain_gate.py write-manifest",
  "seed": {
   "tree": "d1b2d1e086c8bc11b1e63b0765fa5836fa1c0a0b",
   "commit": "HEAD",
   "repo": "/mnt/c/Users/1/Documents/Codex/2026-10-31/wo-x/.temp/patch-stable14/seed-plus"
  },
- "patch_count": 72,
+ "patch_count": 74,
  "patches": [
   "0565-pandora-pas-pil-shm.patch",
   "0569-baseband-qmi-lookup.patch",
@@ -80,7 +80,9 @@
   "0706-pl-flush-bounded.patch",
   "0707-pandora-ipa-gaps.patch",
   "0720-sweetusb-ncm-xfer.patch",
-  "0730-iokit-unstub-get-properties.patch"
+  "0721-sweetusb-ncm-tx-zero-pad.patch",
+  "0722-sweetusb-ncm-tx-short-packet-cap.patch",
+  "0723-sweetusb-tx-start-reject.patch"
  ],
  "no_index": [
   "0565-pandora-pas-pil-shm.patch",
@@ -528,7 +530,7 @@
   },
   {
    "file": "bsd/dev/sweet_usb.c",
-   "terminal": "e9a65ef79e6b1f9c96e507121e67114b82c60995",
+   "terminal": "91d8c5c354d86fde1b5028e1c21ac32a0f95de56",
    "steps": [
     {
      "patch": "0573-sweetusb-composite.patch",
@@ -613,6 +615,27 @@
      "post": "e9a65ef79e6b1f9c96e507121e67114b82c60995",
      "declared": "0129236570e2..e9a65ef79e6b",
      "ok": true
+    },
+    {
+     "patch": "0721-sweetusb-ncm-tx-zero-pad.patch",
+     "pre": "e9a65ef79e6b1f9c96e507121e67114b82c60995",
+     "post": "dd355bde0eef6da25c92c8d5d682c3b9d901913c",
+     "declared": "e9a65ef79e6b..dd355bde0eef",
+     "ok": true
+    },
+    {
+     "patch": "0722-sweetusb-ncm-tx-short-packet-cap.patch",
+     "pre": "dd355bde0eef6da25c92c8d5d682c3b9d901913c",
+     "post": "d744ca62a453dba46c865a0940ba6ee43a72aeb5",
+     "declared": "dd355bde0eef..d744ca62a453",
+     "ok": true
+    },
+    {
+     "patch": "0723-sweetusb-tx-start-reject.patch",
+     "pre": "d744ca62a453dba46c865a0940ba6ee43a72aeb5",
+     "post": "91d8c5c354d86fde1b5028e1c21ac32a0f95de56",
+     "declared": "d744ca6..91d8c5c",
+     "ok": true
     }
    ]
   },
@@ -638,20 +661,13 @@
   },
   {
    "file": "iokit/Kernel/IOUserClient.cpp",
-   "terminal": "6dc042d347ab637c26472c9aaf4c36d5a19787f8",
+   "terminal": "14c7c73013b235ffc38af216b08abfa1b04a0ec0",
    "steps": [
     {
      "patch": "0684-iokit-unstub-matching-inband.patch",
      "pre": "163fce1877fa18d26aad237d5dc776c39af79c84",
      "post": "14c7c73013b235ffc38af216b08abfa1b04a0ec0",
      "declared": "163fce1..14c7c73",
-     "ok": true
-    },
-    {
-     "patch": "0730-iokit-unstub-get-properties.patch",
-     "pre": "14c7c73013b235ffc38af216b08abfa1b04a0ec0",
-     "post": "6dc042d347ab637c26472c9aaf4c36d5a19787f8",
-     "declared": "14c7c73..6dc042d",
      "ok": true
     }
    ]
@@ -712,8 +728,8 @@
    ]
   }
  ],
- "index_steps": 62,
- "index_ok": 62,
+ "index_steps": 64,
+ "index_ok": 64,
  "allow_skip": [],
  "promotions": [],
  "pending": [],
@@ -789,6 +805,8 @@
   "0706-pl-flush-bounded.patch": "517cba780677a927f678b1a06add9fe8a6eb5fa9214b48c62ea76b51f95f9e2d",
   "0707-pandora-ipa-gaps.patch": "111b69c8e50399b9d03724b81fdf7f81125b528fb7230c366ed906fa332e2c54",
   "0720-sweetusb-ncm-xfer.patch": "31a00b6d03e90bda34c46e3c78e9a5f698df9b581633214ce29782ed803f2530",
-  "0730-iokit-unstub-get-properties.patch": "1ba9a5025d877786ec644691972e4e462fb79c2c099447983f07a23b1ba234d0"
+  "0721-sweetusb-ncm-tx-zero-pad.patch": "3157aa6230aba6129f19d6aca5b69b4f4784224028f775222f05eade42a1e1cf",
+  "0722-sweetusb-ncm-tx-short-packet-cap.patch": "0373e68b28c0ab5dc04aceb8ac9eb147798584a23d6a8e32a3f97ad4f82d105f",
+  "0723-sweetusb-tx-start-reject.patch": "d50171ae0c8951f68c7eb563e0cc6a69872ef1dcd8c35b3dd85f19586899e0a7"
  }
 }

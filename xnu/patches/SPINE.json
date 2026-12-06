@@ -1,9 +1,9 @@
 {
  "schema": 1,
- "generated": "2026-12-06T06:34:44.639Z",
- "generator": "lane-usb-w (2026-12-03): re-pin to generated CHAIN",
- "chain_sha256": "32f6da73ef55a60be778f7ae25249ecb0fd76bf4b60f3916e2a3ebd730d24b29",
- "chain_patch_count": 72,
+ "generated": "2026-12-06T15:10:00+08:00",
+ "generator": "lead (2026-12-06): re-pin for USB 0721/0722/0723 change-set (71->74)",
+ "chain_sha256": "e9821dc45e8350d7b1dab9204567f73eadfdeebb3c322bef187ffa676e6c2f76",
+ "chain_patch_count": 74,
  "seed": {
   "repo": ".temp/patch-stable14/seed-plus",
   "commit": "HEAD",

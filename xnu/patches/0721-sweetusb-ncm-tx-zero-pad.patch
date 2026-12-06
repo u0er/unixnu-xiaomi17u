@@ -1,0 +1,58 @@
+diff --git a/bsd/dev/sweet_usb.c b/bsd/dev/sweet_usb.c
+index e9a65ef79e6b..dd355bde0eef 100644
+--- a/bsd/dev/sweet_usb.c
++++ b/bsd/dev/sweet_usb.c
+@@ -828,6 +828,16 @@
+ static uint32_t
+ ud_ncm_ntb_build(uint8_t *out, uint32_t cap)
+ {
++	/* The DMA buffer is reused for every transfer, so any byte inside
++	 * wBlockLength that this function does not write is a byte the host
++	 * receives from the previous NTB -- or from whatever owned the page
++	 * before.  Zero the fixed header area once (it also covers the 56..58
++	 * gap), then each committed gap as it appears. */
++	if (cap < NCM_NTB_FRAME_BASE) {
++		return 0;
++	}
++	bzero(out, NCM_NTB_FRAME_BASE);
++
+ 	uint32_t off = NCM_NTB_FRAME_BASE;
+ 	unsigned count = 0;
+ 	uint8_t *dpe = out + NCM_NTH16_LEN + NCM_NDP16_LEN;
+@@ -854,8 +864,18 @@
+ 		if (start + len > cap) {
+ 			break;
+ 		}
++		if (start > off) {
++			bzero(out + off, start - off);
++		}
++		if (mbuf_copydata(m, 0, len, out + start) != 0) {
++			/* Never advertise a datagram whose bytes were not copied:
++			 * a DPE pointing at stale memory is worse than a drop. */
++			ud.txq_head = (ud.txq_head + 1) % UD_TXQ;
++			ud.txq_count--;
++			mbuf_freem(m);
++			continue;
++		}
+ 		off = start;
+-		mbuf_copydata(m, 0, len, out + off);
+ 		ud_put16(dpe + count * NCM_DPE16_LEN, (uint16_t)off);
+ 		ud_put16(dpe + count * NCM_DPE16_LEN + 2, (uint16_t)len);
+ 		ud.txq_head = (ud.txq_head + 1) % UD_TXQ;
+@@ -877,10 +897,14 @@
+ 	ud_put16(dpe + count * NCM_DPE16_LEN, 0);
+ 	ud_put16(dpe + count * NCM_DPE16_LEN + 2, 0);
+ 
+-	off = (off + 3u) & ~3u;         /* wBlockLength must stay 4-aligned */
+-	if (off > cap) {
++	uint32_t aligned = (off + 3u) & ~3u;  /* wBlockLength stays 4-aligned */
++	if (aligned > cap) {
+ 		return 0;
+ 	}
++	if (aligned > off) {
++		bzero(out + off, aligned - off);
++	}
++	off = aligned;
+ 	ud_put32(out, NCM_NTH16_SIGNATURE);
+ 	ud_put16(out + 4, NCM_NTH16_LEN);
+ 	ud_put16(out + 6, (uint16_t)ud_ncm_sequence++);

@@ -1,0 +1,79 @@
+diff --git a/bsd/dev/sweet_usb.c b/bsd/dev/sweet_usb.c
+index d744ca6..91d8c5c 100644
+--- a/bsd/dev/sweet_usb.c
++++ b/bsd/dev/sweet_usb.c
+@@ -260,7 +260,7 @@ static struct {
+ 	mbuf_t      txq[UD_TXQ];
+ 	unsigned    txq_head, txq_count;
+ 	bool        tx_busy;
+-	uint64_t    rx_frames, tx_frames;
++	uint64_t    rx_frames, tx_frames, tx_drops;
+ 	uint32_t    bulks;
+ } ud;
+ 
+@@ -1755,9 +1755,17 @@ ud_tx_kick_locked(void)
+ 		if ((n % 512) == 0 && n < NCM_NTB_MAX) {
+ 			((uint8_t *)(ud.dma + buf))[n++] = 0;
+ 		}
++		/* A rejected TRB never completes, so latching busy here would wedge
++		 * the endpoint until the next bus reset.  The builder already
++		 * consumed these frames: count the drop and let the next kick build
++		 * from what is left in the queue. */
++		if (!ud_start_trb(ep, trb, buf, n, TRBCTL_NORMAL)) {
++			ud.tx_drops++;
++			printf("SWEET USB: ncm tx start rejected, %u B dropped\n", n);
++			return;
++		}
+ 		*busy = true;
+ 		ud.tx_frames++;
+-		ud_start_trb(ep, trb, buf, n, TRBCTL_NORMAL);
+ 		return;
+ 	}
+ 	while (!ud.tx_busy && ud.txq_count > 0 && ud.configured) {
+@@ -1776,9 +1784,13 @@ ud_tx_kick_locked(void)
+ 		if ((len % 512) == 0) {
+ 			((uint8_t *)(ud.dma + UD_TX))[len++] = 0;
+ 		}
++		if (!ud_start_trb(EP_TX, UD_TRB_TX, UD_TX, (uint32_t)len, TRBCTL_NORMAL)) {
++			ud.tx_drops++;
++			printf("SWEET USB: mux tx start rejected, %u B dropped\n", (unsigned)len);
++			break;
++		}
+ 		ud.tx_busy = true;
+ 		ud.tx_frames++;
+-		ud_start_trb(EP_TX, UD_TRB_TX, UD_TX, (uint32_t)len, TRBCTL_NORMAL);
+ 	}
+ }
+ 
+@@ -1796,10 +1808,14 @@ ud_apple_tx_kick(void)
+ 	if (n == 0) {
+ 		return;
+ 	}
++	if (!ud_start_trb(EP_TX, UD_TRB_TX, UD_TX, n, TRBCTL_NORMAL)) {
++		ud.tx_drops++;
++		printf("SWEET USB: bulk tx start rejected, %u B dropped\n", n);
++		return;
++	}
+ 	ud.tx_busy = true;
+ 	ud.tx_frames++;
+ 	printf("SWEET USB: bulk tx submit %u bytes\n", n);
+-	ud_start_trb(EP_TX, UD_TRB_TX, UD_TX, n, TRBCTL_NORMAL);
+ }
+ 
+ static errno_t
+@@ -2156,9 +2172,14 @@ iap2_write(dev_t dev __unused, struct uio *uio, int ioflag __unused)
+ 		}
+ 		if (!err) {
+ 			memcpy((void *)(ud.dma + UD_TX), ia.stage_tx, n);
++			if (!ud_start_trb(EP_TX, UD_TRB_TX, UD_TX, n, TRBCTL_NORMAL)) {
++				ud.tx_drops++;
++				printf("SWEET IAP2: tx start rejected, %u B lost\n", n);
++				err = EIO;
++				break;
++			}
+ 			ud.tx_busy = true;
+ 			ia.out_bytes += n;
+-			ud_start_trb(EP_TX, UD_TRB_TX, UD_TX, n, TRBCTL_NORMAL);
+ 		}
+ 		lck_mtx_unlock(ia.lock);
+ 		if (err) {
