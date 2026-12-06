@@ -832,3 +832,6 @@ synchronization points. Read it before acting; update your row after acting.
   背景与证据：`docs/TOKEN_LEAK_WARNING_2026-12-07.md`。
 - 本仓库 `.git/config` 改动前的备份：`/tmp/gitconfig.bak*`（回退用）。
 
+- 调用方式（push / API / dispatch / 下载 artifact / 报错对照）：
+  `C:/Users/1/Documents/Codex/2026-10-31/wo-x/docs/GIT_CREDENTIALS_USAGE_2026-12-07.md`
+  —— 要点：同 Windows 用户下的会话无需配置，`manager` 链直接可用；命令记得加 `-c http.proxy=` / `--noproxy '*'`。
