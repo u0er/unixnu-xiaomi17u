@@ -51,6 +51,22 @@ if bad: print('G3 FAIL:', bad); sys.exit(1)
 print('G3 PASS 6/6')
 PY
 log "G3 PASS"
+# V8 sequence entry (applied after V7; DISTINGUISHABLE gate = terminal file change)
+V8PATCH="$STAGE_DIR/p0-3jkl-aborted.patch"
+EXP_V8="2aa46c309f6da917b163451d5e2e7743c541e4daff9abd4f0be3a854fe1b63fc"
+[ "$(sha256 "$V8PATCH")" = "$EXP_V8" ] || { echo "V8 patch FAIL"; exit 1; }
+git -C "$WORK/seed" apply --check "$V8PATCH"
+git -C "$WORK/seed" apply "$V8PATCH"
+python3 - "$WORK/seed" <<'PY'
+import hashlib, os, sys
+seed = sys.argv[1]
+p = os.path.join(seed, "src/freedreno/vulkan/tu_knl_darwin.cc")
+got = hashlib.sha256(open(p, "rb").read()).hexdigest()
+exp = "4de40a0c243c6568e4f7ce46753ed7d062b1de4b963e0574a4c423d94387e146"
+print("V8 terminal tu_knl:", got[:16])
+sys.exit(0 if got == exp else 1)
+PY
+log "V8 terminal PASS (DISTINGUISHABLE=1: tu_knl 4da620e0->4de40a0c)"
 # locate pinned compile template (sha feb18b97...)
 python3 - "$WORK/seed" > "$WORK/.tplpath" <<'PY'
 import hashlib, os, sys

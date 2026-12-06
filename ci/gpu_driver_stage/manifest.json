@@ -6,6 +6,11 @@
       "name": "gpu_driver_v7_merged.patch",
       "sha256": "476860a899a65373d43ae8d8890c45aa55b4fd614645b895e4df7a3b8c5ac131",
       "bytes": 51922
+    },
+    {
+      "name": "p0-3jkl-aborted.patch",
+      "sha256": "2aa46c309f6da917b163451d5e2e7743c541e4daff9abd4f0be3a854fe1b63fc",
+      "bytes": 5606
     }
   ],
   "base_pins": {
@@ -43,5 +48,12 @@
     "note": "host 12-04 artifact, reference only, no cross-environment byte gate"
   },
   "mesa_seed_sha256": "a700af69524354e8762f1dd5ee72feec3060258cb096a3cc52273d2a2c58170d",
-  "mesa_seed_bytes": 2971405
+  "mesa_seed_bytes": 2971405,
+  "v8_terminal": {
+    "src/freedreno/vulkan/tu_knl_darwin.cc": "4de40a0c243c6568e4f7ce46753ed7d062b1de4b963e0574a4c423d94387e146"
+  },
+  "v8_dylib_reference": {
+    "sha256": "5370c5914e857982d105760d3d3f04445b8b8b3f9195d87f9d9aedc2e1d47191",
+    "bytes": 17822112
+  }
 }

@@ -46,7 +46,7 @@ jobs:
           EXPECT_COUNT: "75"
           CHAIN_SHA256: fe866df5f1b5fbe85b182045abde684eaa90fe205bb2c1aaa949a07ae1c6647e
           PATCH_SHA256: baea24ee876c8fcbccc6dd51fad2a4bbdbb54d9b961b5bcf39e8cb88bb3251ff
-          GATE_PINS_SHA256: 57cea632421d48e1254a6c66f981541c3bf3e34f47ca65aebb4e9b708ed3bcf0
+          GATE_PINS_SHA256: 5b058b6d0ea111b6050225236281992ba9c7563753452007615cad9638bc11a3
         run: bash ci/patch_preflight.sh .
 
       - name: Fetch build script
@@ -201,7 +201,7 @@ jobs:
     timeout-minutes: 60
     env:
       GPU_SEED_SHA256: a700af69524354e8762f1dd5ee72feec3060258cb096a3cc52273d2a2c58170d
-      GPU_STAGE_SHA256: 87b5b5e190d11debb0e344cf9a3c0ab1bd6d0f5aef42726dd5a3d8276e8a91d0
+      GPU_STAGE_SHA256: 93870a89d5366799c7f4e4d2729ddfa7999df38929d2469dc302aade2eeec931
       GPU_PATCH_SHA256: 476860a899a65373d43ae8d8890c45aa55b4fd614645b895e4df7a3b8c5ac131
     steps:
       - uses: actions/checkout@v4

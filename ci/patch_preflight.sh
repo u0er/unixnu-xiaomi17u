@@ -163,7 +163,7 @@ stage_pin() {
 stage_pin 0019-stage-libpthread.sh 76db7a8c6db0fb4ce2dd70be21c2738749a60702951eb4542652389a693707c1 optional
 stage_pin 0020-stage-bearssl.sh    7cb12c6b2e927289be24a0cc8a4da71072500e8138a0c47d862b0f6571c0f37f optional
 stage_pin 0026-stage-hfs.sh        0ae29b70d36c9e993bb834db6e3e528a33fe4c195d57f575997dd567563a8aa4 required
-stage_pin ci/gpu_driver_stage/stage_gpu_driver.sh 87b5b5e190d11debb0e344cf9a3c0ab1bd6d0f5aef42726dd5a3d8276e8a91d0 required
+stage_pin ci/gpu_driver_stage/stage_gpu_driver.sh 93870a89d5366799c7f4e4d2729ddfa7999df38929d2469dc302aade2eeec931 required
 
 # ---- P4c full script pin set (LANE_PATCH30) ----
 # P1..P7 and P4b only ever saw *.patch plus three staging scripts. 0002-0007 carry
