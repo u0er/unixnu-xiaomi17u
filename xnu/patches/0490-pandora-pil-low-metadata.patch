@@ -1,7 +1,7 @@
 diff --git a/bsd/dev/pandora_adsp.c b/bsd/dev/pandora_adsp.c
 --- a/bsd/dev/pandora_adsp.c
 +++ b/bsd/dev/pandora_adsp.c
-@@ -865,6 +865,138 @@
+@@ -740,6 +740,137 @@
  }
  
  /*
@@ -13,13 +13,12 @@ diff --git a/bsd/dev/pandora_adsp.c b/bsd/dev/pandora_adsp.c
 + * blob is not below 4 GiB.  An unconstrained kmem_alloc_contig() lands at ~35 GiB on this phone
 + * because the entire low 4 GiB is platform carveout, and a ppnum ceiling ladder is a set of
 + * failing requests rather than an allocator (measured 2026-11-21 on the modem path: every ceiling
-+ * up to 4 GiB failed).  What does work is a reservation the loader already makes:
-+ * /chosen pandora-pil-shm = {pa, size}, 0x40000 bytes of 4 KiB pages below 4 GiB, sitting in the
-+ * free DRAM hole outside /chosen dram-base, so XNU never allocates from it.
++ * up to 4 GiB failed).  What works is a reservation the loader already makes:
++ * /chosen pandora-pil-shm = {pa, size}, 0x40000 bytes of 4 KiB pages below 4 GiB, in the free
++ * DRAM hole outside /chosen dram-base, so XNU never allocates from it.
 + *
-+ * This used to live in pandora_pas.c, which is a local experiment module and is NOT part of the
-+ * CI kernel; the shipping kernel only has this file.  The window is therefore mapped here, once,
-+ * with the same idiom as the DSP buffer below (ad_shm_setup()).
++ * The window is mapped here, once, with the same idiom as the DSP buffer
++ * (ad_shm_setup()), because the PAS callers live in this file.
 + *
 + * SLAB DISCIPLINE
 + * ---------------
@@ -140,9 +139,9 @@ diff --git a/bsd/dev/pandora_adsp.c b/bsd/dev/pandora_adsp.c
   * One image: metadata to TrustZone through an SHM bridge, init, mem setup, segments into
   * the carveout. The bridge handle is returned for deletion after the reset.
   */
-@@ -937,20 +1069,50 @@
- 	 * so a seed without the window behaves exactly as before.
- 	 */
+@@ -798,20 +929,48 @@
+ 		return EINVAL;
+ 	}
  	vm_offset_t md = 0;
 -	if (kmem_alloc_contig(kernel_map, &md, (vm_size_t)md_size, PAGE_MASK, 0, 0,
 -	    KMA_DATA | KMA_ZERO | KMA_PERMANENT, VM_KERN_MEMORY_IOKIT) != KERN_SUCCESS) {
@@ -158,10 +157,10 @@ diff --git a/bsd/dev/pandora_adsp.c b/bsd/dev/pandora_adsp.c
 -		return err;
 +	uint64_t md_pa = 0;
 +	/*
-+	 * The hash segment must be reachable through fw_pread() for the window path: that
-+	 * reader copies with memcpy(), which must not touch VM_WIMG_IO.  Both firmwares we
-+	 * ship keep it inline in the .mbn (0x258000 + 0x148c == size), but an image that
-+	 * stores it as a separate .bNN segment takes the allocator path instead of faulting.
++	 * The hash segment must be reachable through the file reader for the window path: it
++	 * copies with memcpy(), which must not touch VM_WIMG_IO.  Both firmwares we ship keep it
++	 * inline in the .mbn, but an image that stores it as a separate .bNN segment takes the
++	 * allocator path instead of faulting.
 +	 */
 +	bool inline_hash = (ehdr_size + hash_size == mdt.size) ||
 +	    ((uint64_t)ph[hash].p_offset + hash_size <= mdt.size);
@@ -176,11 +175,10 @@ diff --git a/bsd/dev/pandora_adsp.c b/bsd/dev/pandora_adsp.c
 +			return ENOMEM;
 +		}
 +		md_pa = ptoa_64(pmap_find_phys(kernel_pmap, (addr64_t)md));
- 	}
--	flush_dcache64((addr64_t)md_pa, (unsigned)md_size, TRUE);
++	}
 +	if (low) {
-+		/* inline_hash guarantees one of these two, so the .bNN segment reader is never
-+		 * used on device memory. */
++		/* inline_hash guarantees one of these two, so the segment reader is never used on
++		 * device memory. */
 +		ad_pil_store(md, 0, hdr, ehdr_size);
 +		if (ehdr_size + hash_size == mdt.size) {
 +			ad_pil_store(md, ehdr_size, hdr + ehdr_size, hash_size);
@@ -198,27 +196,22 @@ diff --git a/bsd/dev/pandora_adsp.c b/bsd/dev/pandora_adsp.c
 +			return err;
 +		}
 +		flush_dcache64((addr64_t)md_pa, (unsigned)md_size, TRUE);
-+	}
-+	printf("PANDORA ADSP: pas %u metadata blob %#llx (%s)\n", pas, md_pa,
-+	    low ? "reserved below 4 GiB" : "kernel allocator");
+ 	}
+-	flush_dcache64((addr64_t)md_pa, (unsigned)md_size, TRUE);
  	/*
  	 * No SHM bridge of our own: the SM8850 kernel's qcom_scm_pas_init_image says the
  	 * hypervisor creates the bridge for PIL metadata itself and that a buffer already in
-@@ -959,11 +1121,18 @@
+@@ -820,9 +979,14 @@
  	struct scm_res r;
  	*bridge = 0;
  	scm_smc(SCM_FN(2, 1), SCM_ARGS(2) | (SCM_RW << 6), pas, md_pa, 0, 0, &r);
--	/* The blob's physical address is printed because the modem path's is above 4 GiB and is
--	 * refused while this one is accepted: the two have to be comparable in one log. */
-+	/* The blob address is logged because two facts depend on it: it must be below 4 GiB
-+	 * (see the allocation comment above), and it has to be comparable with the ADI/DTB
-+	 * path's in a single log when one of them regresses. */
- 	printf("PANDORA ADSP: pas %u init_image (%u bytes, blob %#llx) -> a0 %#llx (%d) a1 %#llx\n",
- 	    pas, ehdr_size + hash_size, md_pa, r.a0, (int)(int32_t)r.a0, r.a1);
+-	printf("PANDORA ADSP: pas %u init_image (%u bytes) -> a0 %#llx (%d) a1 %#llx\n", pas,
+-	    ehdr_size + hash_size, r.a0, (int)(int32_t)r.a0, r.a1);
++	printf("PANDORA ADSP: pas %u init_image (%u bytes, blob %#llx) -> a0 %#llx (%d) a1 %#llx\n",
++	    pas, ehdr_size + hash_size, md_pa, r.a0, (int)(int32_t)r.a0, r.a1);
  	if (r.a0 || r.a1) {
-+		/* TZ rejected the blob and therefore holds no reference to it, so the slot may
-+		 * be reused by a retry of this pas (pas_load_auth_src does retry: pack, then
-+		 * firmware container). */
++		/* TZ rejected the blob and holds no reference to it, so the slot may be reused by
++		 * a retry of this pas (the caller retries against the firmware container). */
 +		if (low) {
 +			ad_pil_put(pas);
 +		}
