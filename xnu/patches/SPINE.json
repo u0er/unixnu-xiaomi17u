@@ -2,7 +2,7 @@
  "schema": 1,
  "generated": "2026-12-06T21:30:46.512Z",
  "generator": "sl-land-0537 (agent-183, 2026-12-07): re-pin for 0537 appsync-user-trust landing (77->78, withindex+sentinel-pre CI mode)",
- "chain_sha256": "ee9fb4a1f8449be9d57ababacd0f6ba467bcef5204dc88f7f20d8988d201897e",
+ "chain_sha256": "3b93748749955227be567f6e33cbfaf7f9ca6ee77f9950d11125d847ff89d627",
  "chain_patch_count": 78,
  "seed": {
   "repo": ".temp/patch-stable14/seed-plus",

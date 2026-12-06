@@ -1,13 +1,13 @@
 {
  "schema": 1,
- "generated": "2026-12-06T21:30:46.509Z",
+ "generated": "2026-12-07T03:30:00+08:00",
  "generator": "lead hand-built (0729 addition over remote 76-chain)",
  "seed": {
   "tree": "66b0729f36387ee60864c348a4480e88c4588797",
   "commit": "HEAD",
   "repo": "/mnt/c/Users/1/Documents/Codex/2026-10-31/wo-x/.temp/patch-stable14/seed-plus"
  },
- "patch_count": 77,
+ "patch_count": 78,
  "patches": [
   "0565-pandora-pas-pil-shm.patch",
   "0569-baseband-qmi-lookup.patch",
@@ -85,7 +85,8 @@
   "0723-sweetusb-tx-start-reject.patch",
   "0724-pandora-gpu-smmu-classify.patch",
   "0727-sweetusb-iap2-reject-unlock.patch",
-  "0730-pandora-bt-mac-bridge.patch"
+  "0730-pandora-bt-mac-bridge.patch",
+  "0729-pandora-bt-dt-mac-diag.patch"
  ],
  "no_index": [
   "0565-pandora-pas-pil-shm.patch",
@@ -120,7 +121,7 @@
   },
   {
    "file": "bsd/dev/pandora_bt.c",
-   "terminal": "ede9b2c73bbb94146666c07fbec13730a0e3535e",
+   "terminal": "bf36d1911b52666ffbfdf5e02129dfd9911867d2",
    "steps": [
     {
      "patch": "0593-pandora-bt-aseg-ack-retry-probe.patch",
@@ -229,6 +230,13 @@
      "pre": "94d7d3e637cd6154272a4f2698e216b34d5ff78c",
      "post": "ede9b2c73bbb94146666c07fbec13730a0e3535e",
      "declared": "94d7d3e..ede9b2c",
+     "ok": true
+    },
+    {
+     "patch": "0729-pandora-bt-dt-mac-diag.patch",
+     "pre": "94d7d3e637cd6154272a4f2698e216b34d5ff78c",
+     "post": "bf36d1911b52666ffbfdf5e02129dfd9911867d2",
+     "declared": "94d7d3e..bf36d19",
      "ok": true
     }
    ]
@@ -759,8 +767,8 @@
    ]
   }
  ],
- "index_steps": 68,
- "index_ok": 68,
+ "index_steps": 69,
+ "index_ok": 69,
  "allow_skip": [],
  "promotions": [],
  "pending": [],
@@ -841,6 +849,7 @@
   "0723-sweetusb-tx-start-reject.patch": "d50171ae0c8951f68c7eb563e0cc6a69872ef1dcd8c35b3dd85f19586899e0a7",
   "0724-pandora-gpu-smmu-classify.patch": "18b3315d861c532a4e0bcff2ed10653007dcff06c61a66e7de400ef6d2466dde",
   "0727-sweetusb-iap2-reject-unlock.patch": "d1c2a99c9fce140aded8be617d9b2ad5b923d3799350d516bd0d24633c0018f1",
-  "0730-pandora-bt-mac-bridge.patch": "e4db7b113346402e8e46dc6707ef5b2ef9a56f20574bcec3eda317ad8dad5e9e"
+  "0730-pandora-bt-mac-bridge.patch": "e4db7b113346402e8e46dc6707ef5b2ef9a56f20574bcec3eda317ad8dad5e9e",
+  "0729-pandora-bt-dt-mac-diag.patch": "badaca8c2e262e24a58d3663fa73ec299b8053520b869bd0777500ce5a26fefe"
  }
 }
