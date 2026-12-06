@@ -1,0 +1,120 @@
+diff --git a/src/freedreno/vulkan/tu_knl_darwin.cc b/src/freedreno/vulkan/tu_knl_darwin.cc
+index fffaa578a666e41ab9de0941c55d5cfb545f84a3..11fc68824b0325a4b2d26a7710945591aee3d7f3 100644
+--- a/src/freedreno/vulkan/tu_knl_darwin.cc
++++ b/src/freedreno/vulkan/tu_knl_darwin.cc
+@@ -88,6 +88,11 @@ static struct {
+       unsigned lease_refused_notopen; /* dw_conn_get: no connection */
+       unsigned kernel_failures;       /* call held a lease, kernel failed */
+       unsigned kernel_notopen;        /* ... and that failure was NotOpen */
++      /* P0-3j: counted when dw_status_to_vk sees kIOReturnAborted.  This is the
++       * only counter not covered by conn_lock: dw_status_to_vk runs after the
++       * lease is returned, so it uses __atomic_* and the close line reads it
++       * with __atomic_load_n. */
++      unsigned status_aborted;
+       /* vma_lock */
+       unsigned vma_teardowns;
+       unsigned vma_ops_after_teardown;
+@@ -158,27 +163,32 @@ dw_call_raw(io_connect_t conn, bool tunnel, uint32_t selector, uint32_t method,
+ 
+ /* P0-3f: a lease pins the port for the duration of one call.  The snapshot is
+  * taken under conn_lock, so a concurrent reopen can neither change the selector
+- * under a tunnelled call nor hand a second connection's port to this call. */
+-static bool
++ * under a tunnelled call nor hand a second connection's port to this call.
++ *
++ * P0-3j/k/l: a refusal is returned as the IOReturn the kernel itself uses for
++ * that state, kIOReturnAborted while a close is draining and kIOReturnNotOpen
++ * when there is no connection.  Callers still see one failure class (the call
++ * did not run); the difference is only which cause the caller can name. */
++static kern_return_t
+ dw_conn_get(struct dw_conn_lease *lease)
+ {
+    pthread_mutex_lock(&dw.conn_lock);
+    if (!dw.open) {
+       dw.tele.lease_refused_notopen++;
+       pthread_mutex_unlock(&dw.conn_lock);
+-      return false;
++      return kIOReturnNotOpen;
+    }
+    if (dw.closing) {
+       dw.tele.lease_refused_closing++;
+       pthread_mutex_unlock(&dw.conn_lock);
+-      return false;
++      return kIOReturnAborted;
+    }
+    lease->conn = dw.conn;
+    lease->tunnel = dw.tunnel;
+    lease->selector = dw.selector;
+    dw.calls_inflight++;
+    pthread_mutex_unlock(&dw.conn_lock);
+-   return true;
++   return KERN_SUCCESS;
+ }
+ 
+ static void
+@@ -200,8 +210,9 @@ dw_call(uint32_t method, const void *in, size_t in_size, void *out,
+         size_t out_size)
+ {
+    struct dw_conn_lease lease;
+-   if (!dw_conn_get(&lease))
+-      return kIOReturnNotOpen;
++   kern_return_t lease_rc = dw_conn_get(&lease);
++   if (lease_rc != KERN_SUCCESS)
++      return lease_rc;
+    kern_return_t kr = dw_call_raw(lease.conn, lease.tunnel, lease.selector,
+                                   method, in, in_size, out, out_size);
+    dw_conn_put(kr);
+@@ -217,8 +228,9 @@ dw_map_memory64(uint32_t token, mach_vm_address_t *address, mach_vm_size_t *leng
+                 uint32_t options)
+ {
+    struct dw_conn_lease lease;
+-   if (!dw_conn_get(&lease))
+-      return kIOReturnNotOpen;
++   kern_return_t lease_rc = dw_conn_get(&lease);
++   if (lease_rc != KERN_SUCCESS)
++      return lease_rc;
+    kern_return_t kr = IOConnectMapMemory64(lease.conn, token, mach_task_self(), address, length, options);
+    dw_conn_put(kr);
+    return kr;
+@@ -228,8 +240,9 @@ static kern_return_t
+ dw_unmap_memory64(uint32_t token, mach_vm_address_t address)
+ {
+    struct dw_conn_lease lease;
+-   if (!dw_conn_get(&lease))
+-      return kIOReturnNotOpen;
++   kern_return_t lease_rc = dw_conn_get(&lease);
++   if (lease_rc != KERN_SUCCESS)
++      return lease_rc;
+    kern_return_t kr = IOConnectUnmapMemory64(lease.conn, token, mach_task_self(), address);
+    dw_conn_put(kr);
+    return kr;
+@@ -391,6 +404,7 @@ dw_connection_unref(void)
+        * meant to be diffed against the previous close line. */
+       mesa_logi("NativeAdreno close #%u: inflight=%u waited=%lluus vma_wait_max=%lluus "
+                 "refused={closing=%u,notopen=%u} kernel={fail=%u,notopen=%u} "
++                "status={aborted=%u} "
+                 "opens={hw=%u,reuse=%u,fail=%u,owners_max=%u} "
+                 "vma={teardowns=%u,ops_after=%u}\n",
+                 dw.tele.close_events, inflight_at_close,
+@@ -398,6 +412,7 @@ dw_connection_unref(void)
+                 (unsigned long long)(dw.tele.vma_wait_ns_max / 1000),
+                 dw.tele.lease_refused_closing, dw.tele.lease_refused_notopen,
+                 dw.tele.kernel_failures, dw.tele.kernel_notopen,
++                __atomic_load_n(&dw.tele.status_aborted, __ATOMIC_RELAXED),
+                 dw.tele.hardware_opens, dw.tele.open_reuses,
+                 dw.tele.open_failures, dw.tele.owners_max,
+                 dw.tele.vma_teardowns, dw.tele.vma_ops_after_teardown);
+@@ -418,6 +433,13 @@ dw_status_to_vk(struct tu_device *dev, kern_return_t kr, const char *what)
+       return VK_SUCCESS;
+    if (kr == kIOReturnTimeout)
+       return VK_TIMEOUT;
++   if (kr == kIOReturnAborted) {
++      /* P0-3j/k/l: a call refused because the connection is closing is not a
++       * kernel failure and not "no device"; the device is still lost for this
++       * call, but the text names the cause and the counter makes it countable. */
++      __atomic_fetch_add(&dw.tele.status_aborted, 1, __ATOMIC_RELAXED);
++      return vk_device_set_lost(&dev->vk, "%s aborted: connection closing (0x%x)", what, kr);
++   }
+    return vk_device_set_lost(&dev->vk, "%s failed: 0x%x", what, kr);
+ }
+ 

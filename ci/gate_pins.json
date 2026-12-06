@@ -1,9 +1,9 @@
 {
   "rows": [
     {
-      "bytes": 51401,
+      "bytes": 51525,
       "path": "ci/patch_preflight.sh",
-      "sha256": "0dbe6a0baf1f8141c78631190fd38bf30b343ce4e6e34c8fef08435751bfb472"
+      "sha256": "f1c8e26feec362bfe4a44c59462e7aaae5f89449cbc6c86b9a89163f5a37ccd0"
     },
     {
       "bytes": 7202,
@@ -16,9 +16,9 @@
       "sha256": "2dc5dbaaaa1c8a2a4c64c795a07229e9ef317621eaca6576395a95feee138d07"
     },
     {
-      "bytes": 7316,
+      "bytes": 7423,
       "path": "ci/gate_pin_check.py",
-      "sha256": "14962fc825548f9c647e10af5983c2ed9c1e35d4bda5508fdced3a6466c8787e"
+      "sha256": "b796b7d7da1f875526857314f188cab4506ee92e84cad09e1b3b8ae798e11b9a"
     },
     {
       "bytes": 5522,
@@ -54,6 +54,26 @@
       "bytes": 8406,
       "path": "xnu/patches/seed_row_gate.py",
       "sha256": "ba04225fec5fea966b59f1c9869301c1d94f8e01a687e14b3ebfa34fd9aeacda"
+    },
+    {
+      "bytes": 9417,
+      "path": "ci/files_closure.py",
+      "sha256": "8f4709d6f1fa282e385281f05fe177263d757f6f2abc51583e6159577e024e0e"
+    },
+    {
+      "bytes": 8433,
+      "path": "ci/steps_closure.py",
+      "sha256": "c1fcf4a617cb5297b58a7bc377f4e2b5b87bd8cc9844f6720cbfb15e8f1b0445"
+    },
+    {
+      "bytes": 3345,
+      "path": "ci/uploader_closure.py",
+      "sha256": "c1cf7a6f78382a6bce91bf21e33caaedc37c1c510f7b9955c909372fb85d1f3f"
+    },
+    {
+      "bytes": 7271,
+      "path": "ci/p4m_check.py",
+      "sha256": "a3bfbcbfec4e0b47a2361d59370f6d630568ff25356416b46cf02602ff2b1319"
     }
   ],
   "schema": "nezha-gate-pins/1"

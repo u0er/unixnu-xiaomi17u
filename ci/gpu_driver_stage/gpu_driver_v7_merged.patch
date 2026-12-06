@@ -1,0 +1,1190 @@
+diff --git a/src/freedreno/vulkan/tu_cs.cc b/src/freedreno/vulkan/tu_cs.cc
+index c20e3141795c693993c98411e317838bf3b1e0f3..5faf28129630111df5b8091e6de7144e2c828fc4 100644
+--- a/src/freedreno/vulkan/tu_cs.cc
++++ b/src/freedreno/vulkan/tu_cs.cc
+@@ -215,6 +215,42 @@ tu_cs_reserve_entry(struct tu_cs *cs)
+ }
+ 
+ 
++/**
++ * Check that the command packets in [cs->start, cs->cur] really are inside
++ * \a bo, using 64-bit byte offsets and pointer provenance.
++ *
++ * tu_cs_get_offset()/tu_cs_get_size() truncate the pointer difference to
++ * uint32_t, so a stream that lost track of its BO (grow failure swallowed by
++ * tu_cs_reserve in release builds, or a reset on a writeable stream) can
++ * wrap into a value that passes the naive offset+size test.  Comparing the
++ * recording pointers against the BO mapping catches both cases.
++ */
++static bool
++tu_cs_entry_fits_bo(const struct tu_cs *cs, const struct tu_bo *bo)
++{
++   if (!bo || !bo->map)
++      return false;
++
++   const uintptr_t base = (uintptr_t) bo->map;
++   if (bo->size > UINTPTR_MAX - base)
++      return false;
++
++   const uintptr_t start = (uintptr_t) cs->start;
++   const uintptr_t cur = (uintptr_t) cs->cur;
++   if (start < base || start > base + bo->size)
++      return false;
++   if (cur < start || cur > base + bo->size)
++      return false;
++
++   const uint64_t offset = (uint64_t) (start - base);
++   const uint64_t size = (uint64_t) (cur - start);
++
++   if (!size || offset > UINT32_MAX || size > UINT32_MAX)
++      return false;
++
++   return tu_cs_range_fits(bo->size, offset, size);
++}
++
+ /**
+  * Add an IB entry for the command packets emitted since the last call to this
+  * function.
+@@ -233,13 +269,35 @@ tu_cs_add_entry(struct tu_cs *cs)
+     * must both have been called
+     */
+    assert(cs->writeable ? cs->read_write.bo_count : cs->read_only.bo_count);
+-   assert(cs->entry_count < cs->entry_capacity);
+ 
+    /* add an entry for [cs->start, cs->cur] */
++   struct tu_bo *bo = tu_cs_current_bo(cs);
++   if (cs->entry_count >= cs->entry_capacity ||
++       !tu_cs_entry_fits_bo(cs, bo)) {
++      /* Record the failure instead of appending an entry the kernel would
++       * have to refuse (D2: 0xFFEC + 0x7380 in a 64 KiB BO).  Keep the
++       * stream pointer consistent so the error is not double counted. */
++      const uint64_t offset = bo && bo->map
++         ? (uint64_t) ((uintptr_t) cs->start - (uintptr_t) bo->map) : 0;
++      const uint64_t size = (uint64_t) ((uintptr_t) cs->cur -
++                                        (uintptr_t) cs->start);
++#if defined(__APPLE__)
++      tu_darwin_invalid_ib(cs, bo, offset, (uint32_t) size,
++                           bo ? bo->size : 0);
++
++#endif
++      tu_cs_set_error(cs, VK_ERROR_UNKNOWN);
++      cs->start = cs->cur;
++      return;
++   }
++
+    cs->entries[cs->entry_count++] = (struct tu_cs_entry) {
+-      .bo = tu_cs_current_bo(cs),
+-      .size = tu_cs_get_size(cs) * sizeof(uint32_t),
+-      .offset = tu_cs_get_offset(cs) * sizeof(uint32_t),
++      .bo = bo,
++#ifdef TU_HAS_DARWIN
++      .handle = bo->darwin_handle,
++#endif
++      .size = (uint32_t) ((uintptr_t) cs->cur - (uintptr_t) cs->start),
++      .offset = (uint32_t) ((uintptr_t) cs->start - (uintptr_t) bo->map),
+    };
+ 
+    cs->start = cs->cur;
+@@ -256,13 +314,37 @@ tu_cs_add_entries(struct tu_cs *cs, struct tu_cs *target)
+    assert(cs->mode == TU_CS_MODE_GROW);
+    assert(target->mode == TU_CS_MODE_GROW);
+ 
++   if (target->cs_error != VK_SUCCESS) {
++      tu_cs_set_error(cs, target->cs_error);
++      return cs->cs_error;
++   }
++
+    if (!tu_cs_is_empty(cs))
+       tu_cs_add_entry(cs);
+ 
++   if (cs->cs_error != VK_SUCCESS)
++      return cs->cs_error;
++
+    for (unsigned i = 0; i < target->entry_count; i++) {
++      const struct tu_cs_entry *entry = &target->entries[i];
++      /* Entries were bounds-checked when recorded; re-check them here because
++       * this copies another CS's table and a stale/foreign entry must not
++       * enter this stream (D2). */
++      if (!entry->bo || !entry->size ||
++          !tu_cs_range_fits(entry->bo->size, entry->offset, entry->size)) {
++#if defined(__APPLE__)
++         tu_darwin_invalid_ib(cs, entry->bo, entry->offset, entry->size,
++                              entry->bo ? entry->bo->size : 0);
++#endif
++         tu_cs_set_error(cs, VK_ERROR_UNKNOWN);
++         return cs->cs_error;
++      }
++
+       result = tu_cs_reserve_entry(cs);
+-      if (result != VK_SUCCESS)
++      if (result != VK_SUCCESS) {
++         tu_cs_set_error(cs, result);
+          return result;
++      }
+       cs->entries[cs->entry_count++] = target->entries[i];
+    }
+ 
+@@ -353,7 +435,10 @@ tu_cs_begin_sub_stream_aligned(struct tu_cs *cs, uint32_t count,
+                        tu_cs_get_cur_iova(cs), cs->writeable);
+    tu_cs_begin(sub_cs);
+    result = tu_cs_reserve_space(sub_cs, count * size);
+-   assert(result == VK_SUCCESS);
++   if (result != VK_SUCCESS) {
++      tu_cs_set_error(cs, result);
++      return result;
++   }
+ 
+    return VK_SUCCESS;
+ }
+@@ -419,11 +504,16 @@ tu_cs_end_sub_stream(struct tu_cs *cs, struct tu_cs *sub_cs)
+    tu_cs_sanity_check(sub_cs);
+ 
+    tu_cs_end(sub_cs);
++   if (sub_cs->cs_error != VK_SUCCESS)
++      tu_cs_set_error(cs, sub_cs->cs_error);
+ 
+    cs->cur = sub_cs->cur;
+ 
+    struct tu_cs_entry entry = {
+       .bo = tu_cs_current_bo(cs),
++#ifdef TU_HAS_DARWIN
++      .handle = tu_cs_current_bo(cs)->darwin_handle,
++#endif
+       .size = tu_cs_get_size(cs) * sizeof(uint32_t),
+       .offset = tu_cs_get_offset(cs) * sizeof(uint32_t),
+    };
+@@ -507,6 +597,8 @@ tu_cs_reserve_space(struct tu_cs *cs, uint32_t reserved_size)
+ void
+ tu_cs_reset(struct tu_cs *cs)
+ {
++   cs->cs_error = VK_SUCCESS;
++
+    if (cs->mode == TU_CS_MODE_EXTERNAL) {
+       assert(!cs->read_only.bo_count && !cs->read_write.bo_count &&
+              !cs->refcount_bo && !cs->entry_count);
+@@ -549,9 +641,24 @@ tu_cs_emit_data_nop(struct tu_cs *cs,
+                     uint32_t size,
+                     uint32_t align_dwords)
+ {
++   /* This path copies with memcpy instead of tu_cs_emit, so it needs
++    * its own stop after a failed grow. */
++   if (unlikely(cs->cs_error != VK_SUCCESS))
++      return 0;
++
+    uint32_t total_size = size + (align_dwords - 1);
+    tu_cs_emit_pkt7(cs, CP_NOP, total_size);
+ 
++   /* data-a-live (D2, GPU_FIX2 2026-12-03): the entry guard above only
++    * covers a failure that happened before this call.  tu_cs_emit_pkt7()
++    * can fail its own reserve (the 24 MiB pool OOM at 36.993 s) and then
++    * no slot exists for this payload: cur is still at the end of the last
++    * BO, so the iova/offset math below plus the memcpy would write size
++    * dwords past the mapping.  Stop here; the recorded cs_error makes
++    * tu_queue refuse the submit. */
++   if (unlikely(cs->cs_error != VK_SUCCESS))
++      return 0;
++
+    uint64_t iova = tu_cs_get_cur_iova(cs);
+    uint64_t iova_aligned = align64(iova, align_dwords * sizeof(uint32_t));
+    size_t offset = (iova_aligned - iova) / sizeof(uint32_t);
+diff --git a/src/freedreno/vulkan/tu_cs.h b/src/freedreno/vulkan/tu_cs.h
+index e7e4727f15ee1aed1a67de1f1742b107f305eda4..9a5e64a2885106106ccbbddebef9f88bad720de9 100644
+--- a/src/freedreno/vulkan/tu_cs.h
++++ b/src/freedreno/vulkan/tu_cs.h
+@@ -11,10 +11,18 @@
+ #include "freedreno_pm4.h"
+ 
+ #include "tu_knl.h"
++#include "tu_cs_bounds.h"
+ 
+ #if defined(__APPLE__)
+ /* data-a-live (tools/turnip/pandora_bocheck.py), tu_knl_darwin.cc */
+ void tu_darwin_stale_ib(const struct tu_cs *cs, const struct tu_bo *bo, uint64_t offset, uint32_t size);
++/* data-a-live (D2, GPU_DRIVER_FIX_2026-12-03): an entry outside its BO is logged and
++ * left out instead of being packed into a CP_INDIRECT_BUFFER. */
++void tu_darwin_invalid_ib(const struct tu_cs *cs, const struct tu_bo *bo, uint64_t offset,
++                          uint32_t size, uint64_t bo_size);
++/* data-a-live (GPU_LANEX): the entry's recorded BO handle no longer matches the slot. */
++void tu_darwin_reused_ib(const struct tu_bo *bo, uint64_t offset, uint32_t size,
++                         uint64_t recorded);
+ /* data-a-live (tools/turnip/pandora_bocheck_finish.py): WHAT took an address from a BO already finished. */
+ void tu_darwin_stale_use(const char *what, const struct tu_bo *bo, uint64_t offset);
+ #endif
+@@ -62,6 +70,13 @@ struct tu_cs_entry
+    /* No ownership */
+    const struct tu_bo *bo;
+ 
++#ifdef TU_HAS_DARWIN
++   /* data-a-live (GPU_LANEX): the BO handle when this range was recorded.  A slot freed and
++    * handed to a newer BO keeps the same struct address but gets a new handle; comparing the
++    * recorded handle with the current one detects that reuse at submit time. */
++   uint64_t handle;
++#endif
++
+    uint32_t size;
+    uint32_t offset;
+ };
+@@ -107,6 +122,12 @@ struct tu_cs
+    uint32_t entry_count;
+    uint32_t entry_capacity;
+ 
++   /* First recording-time failure.  Once this is not VK_SUCCESS the command
++    * stream may hold a partially emitted packet (or an entry that does not
++    * fit its BO), so it must not be submitted; tu_queue.cc checks it before
++    * handing entries to the kernel.  Cleared by tu_cs_init/tu_cs_reset. */
++   VkResult cs_error;
++
+    struct tu_bo_array read_only, read_write;
+ 
+    /* Optional BO that this CS is sub-allocated from for TU_CS_MODE_SUB_STREAM */
+@@ -127,6 +148,16 @@ struct tu_cs
+    tu_crb crb(uint32_t nregs);
+ };
+ 
++/* Record the first failure of a command stream; later failures keep the
++ * original cause.  Callers that only have a void return path (tu_cs_emit_ib,
++ * tu_cs_end) use this so tu_queue.cc can refuse the submission. */
++static inline void
++tu_cs_set_error(struct tu_cs *cs, VkResult error)
++{
++   if (cs->cs_error == VK_SUCCESS)
++      cs->cs_error = error;
++}
++
+ void
+ tu_breadcrumbs_init(struct tu_device *device);
+ 
+@@ -288,6 +319,15 @@ tu_cs_emit_sync_breadcrumb(struct tu_cs *cs, uint8_t opcode, uint16_t cnt);
+ static inline void
+ tu_cs_emit(struct tu_cs *cs, uint32_t value)
+ {
++   /* data-a-live (D2, GPU_LANE3 2026-12-03): after a failed grow the
++    * stream sits at the end of its last BO; emitting here would write
++    * past the mapping, which is how the 0xFFEC+0x7380 entry (and the
++    * heap overrun behind it) was produced.  No-op; tu_cs_reserve
++    * recorded the failure and tu_queue refuses the submit.
++    */
++   if (unlikely(cs->cs_error != VK_SUCCESS))
++      return;
++
+    assert(cs->cur < cs->reserved_end);
+    *cs->cur = value;
+    ++cs->cur;
+@@ -305,6 +345,9 @@ tu_cs_emit(struct tu_cs *cs, uint32_t value)
+ static inline void
+ tu_cs_emit_array(struct tu_cs *cs, const uint32_t *values, uint32_t length)
+ {
++   if (unlikely(cs->cs_error != VK_SUCCESS))
++      return;
++
+    assert(cs->cur + length <= cs->reserved_end);
+    memcpy(cs->cur, values, sizeof(uint32_t) * length);
+    cs->cur += length;
+@@ -322,9 +365,21 @@ tu_cs_get_space(const struct tu_cs *cs)
+ static inline void
+ tu_cs_reserve(struct tu_cs *cs, uint32_t reserved_size)
+ {
++   /* data-a-live (D2, GPU_LANE3 2026-12-03): once the stream has failed
++    * no packet may be emitted into it, even when the failed reserve
++    * happened before the packet body.
++    */
++   if (unlikely(cs->cs_error != VK_SUCCESS))
++      return;
++
+    if (cs->mode != TU_CS_MODE_GROW) {
+       assert(tu_cs_get_space(cs) >= reserved_size);
+       assert(cs->reserved_end == cs->end);
++      /* An external (sub-allocated) buffer cannot grow; NDEBUG builds
++       * used to continue and run the packet past the end of it. */
++      if (unlikely(tu_cs_get_space(cs) < reserved_size ||
++                   cs->reserved_end != cs->end))
++         tu_cs_set_error(cs, VK_ERROR_UNKNOWN);
+       return;
+    }
+ 
+@@ -334,9 +389,16 @@ tu_cs_reserve(struct tu_cs *cs, uint32_t reserved_size)
+       return;
+    }
+ 
+-   ASSERTED VkResult result = tu_cs_reserve_space(cs, reserved_size);
+-   /* TODO: set this error in tu_cs and use it */
+-   assert(result == VK_SUCCESS);
++   VkResult result = tu_cs_reserve_space(cs, reserved_size);
++   if (result != VK_SUCCESS) {
++      /* Root cause of the D2 bad IB: a failed grow (host or GPU OOM,
++       * e.g. the 24 MiB allocation failure at 36.993 s) was swallowed
++       * here in NDEBUG builds and emission continued past the last BO.
++       */
++      tu_cs_set_error(cs, result);
++      return;
++   }
++   assert(tu_cs_get_space(cs) >= reserved_size);
+ }
+ 
+ /**
+@@ -391,19 +453,33 @@ tu_cs_emit_write_reg(struct tu_cs *cs, uint16_t reg, uint32_t value)
+ static inline void
+ tu_cs_emit_ib(struct tu_cs *cs, const struct tu_cs_entry *entry)
+ {
+-   assert(entry->bo);
+-   assert(entry->size && entry->offset + entry->size <= entry->bo->size);
+    assert(entry->size % sizeof(uint32_t) == 0);
+    assert(entry->offset % sizeof(uint32_t) == 0);
+ 
+ #if defined(__APPLE__)
+    /* data-a-live (tools/turnip/pandora_bocheck.py): a call to a BO already finished (its tu_bo zeroed) is
+-    * logged and left out. */
+-   if (!entry->bo->iova) {
++    * logged and left out.  Checked before the bounds test: a finished tu_bo
++    * has size 0, so the bounds test would misreport it as an overflow. */
++   if (entry->bo && !entry->bo->iova) {
+       tu_darwin_stale_ib(cs, entry->bo, entry->offset, entry->size);
+       return;
+    }
+ #endif
++
++   /* data-a-live (D2, GPU_DRIVER_FIX_2026-12-03): an entry that does not fit
++    * its BO was previously only guarded by assert() and reached the kernel as
++    * an out-of-range IB in release builds.  Log it, record the failure and
++    * leave the call out; tu_queue.cc then fails the submission. */
++   if (!entry->bo || !entry->size ||
++       !tu_cs_range_fits(entry->bo->size, entry->offset, entry->size)) {
++#if defined(__APPLE__)
++      tu_darwin_invalid_ib(cs, entry->bo, entry->offset, entry->size,
++                           entry->bo ? entry->bo->size : 0);
++#endif
++      tu_cs_set_error(cs, VK_ERROR_UNKNOWN);
++      return;
++   }
++
+    tu_cs_emit_pkt7(cs, CP_INDIRECT_BUFFER, 3);
+    tu_cs_emit_qw(cs, entry->bo->iova + entry->offset);
+    tu_cs_emit(cs, entry->size / sizeof(uint32_t));
+@@ -428,8 +504,24 @@ static inline void
+ tu_cs_emit_call(struct tu_cs *cs, const struct tu_cs *target)
+ {
+    assert(target->mode == TU_CS_MODE_GROW);
+-   for (uint32_t i = 0; i < target->entry_count; i++)
++
++   /* data-a-live (D2, GPU_FIX2): a child stream (draw_cs / tile_store_cs /
++    * draw_epilogue_cs) that hit a grow failure has either no entries or a
++    * truncated entry list.  Emitting it as-is would submit a frame missing
++    * its draws and leave cs->cs_error clean, so tu_queue would accept it.
++    * Promote the child failure to the parent before emitting anything. */
++   if (unlikely(target->cs_error != VK_SUCCESS)) {
++      tu_cs_set_error(cs, target->cs_error);
++      return;
++   }
++
++   for (uint32_t i = 0; i < target->entry_count; i++) {
+       tu_cs_emit_ib(cs, target->entries + i);
++      /* An entry that fails the runtime BO bounds gate sets cs_error; the
++       * remaining IBs must not be emitted into a failed stream. */
++      if (unlikely(cs->cs_error != VK_SUCCESS))
++         return;
++   }
+ }
+ 
+ /**
+@@ -484,9 +576,28 @@ struct tu_cs_patchable_state {
+ static struct tu_cs_patchable_state
+ tu_cs_patchable_start(struct tu_cs *cs, uint32_t reserved_size)
+ {
++   const struct tu_cs_patchable_state invalid = {
++      .nop_header = NULL,
++      .dwords = 0,
++      .enable_patch = pm4_pkt7_hdr(CP_NOP, 0),
++      .disable_patch = 0,
++      ._end = cs->end,
++   };
++
+    tu_cs_reserve(cs, reserved_size);
++   /* data-a-live (D2, GPU_FIX2): with no reserved slot there is no header
++    * to patch later.  Recording cs->cur here used to make patchable_end()
++    * write one dword past the BO (cur == end) or into unreserved space. */
++   if (unlikely(cs->cs_error != VK_SUCCESS))
++      return invalid;
++
+    uint32_t *nop_header = cs->cur;
+    tu_cs_emit_pkt7(cs, CP_NOP, 0);
++   /* The reserve above may have covered only reserved_size == 0; the header
++    * emit can still fail its own grow. */
++   if (unlikely(cs->cs_error != VK_SUCCESS))
++      return invalid;
++
+    return (struct tu_cs_patchable_state) {
+       .nop_header = nop_header,
+       .dwords = 0,
+@@ -501,6 +612,13 @@ tu_cs_patchable_end(struct tu_cs *cs,
+                     bool enabled_by_default,
+                     struct tu_cs_patchable_state *state)
+ {
++   /* data-a-live (D2, GPU_FIX2): an invalid state (failed start) has no
++    * header slot, and a stream that failed inside the region may sit in a
++    * different BO.  Either way dwords would underflow and the header write
++    * would land outside reserved space. */
++   if (unlikely(cs->cs_error != VK_SUCCESS || state->nop_header == NULL))
++      return;
++
+    assert(cs->end == state->_end);
+    state->dwords = cs->cur - state->nop_header - 1;
+    state->disable_patch = pm4_pkt7_hdr(CP_NOP, state->dwords);
+@@ -521,6 +639,18 @@ tu_cond_exec_start(struct tu_cs *cs, uint32_t cond_flags)
+    assert(mode == PRED_TEST || mode == RENDER_MODE || mode == THREAD_MODE);
+ 
+    tu_cs_emit_pkt7(cs, CP_COND_REG_EXEC, 2);
++
++   if (unlikely(cs->cs_error != VK_SUCCESS)) {
++      /* data-a-live (D2, GPU_FIX2): the packet header and its two payload
++       * dwords were not reserved.  Push the frame with a NULL header slot
++       * so the matching tu_cond_exec_end() still pops it and never writes
++       * a length into unreserved memory. */
++      cs->cond_flags[cs->cond_stack_depth] = cond_flags;
++      cs->cond_dwords[cs->cond_stack_depth] = NULL;
++      cs->cond_stack_depth++;
++      return;
++   }
++
+    tu_cs_emit(cs, cond_flags);
+ 
+    cs->cond_flags[cs->cond_stack_depth] = cond_flags;
+@@ -542,11 +672,27 @@ tu_cond_exec_end(struct tu_cs *cs)
+    assert(cs->cond_stack_depth > 0);
+    cs->cond_stack_depth--;
+ 
+-   cs->cond_flags[cs->cond_stack_depth] = 0;
++   uint32_t depth = cs->cond_stack_depth;
++   cs->cond_flags[depth] = 0;
++
++   /* data-a-live (D2, GPU_FIX2): if start() could not reserve, or the
++    * stream failed inside the region, there is no valid header slot and
++    * neither the length write nor the "rewind 3 dwords" applies.  Pop the
++    * frame and leave cur alone. */
++   if (unlikely(cs->cs_error != VK_SUCCESS)) {
++      cs->cond_dwords[depth] = NULL;
++      return;
++   }
++
++   uint32_t *cond_dwords = cs->cond_dwords[depth];
++   cs->cond_dwords[depth] = NULL;
++   if (unlikely(cond_dwords == NULL))
++      return;
++
+    /* Subtract one here to account for the DWORD field itself. */
+-   uint32_t cond_len = cs->cur - cs->cond_dwords[cs->cond_stack_depth] - 1;
++   uint32_t cond_len = cs->cur - cond_dwords - 1;
+    if (cond_len) {
+-      *cs->cond_dwords[cs->cond_stack_depth] = cond_len;
++      *cond_dwords = cond_len;
+    } else {
+       /* rewind the CS to drop the empty cond reg packet. */
+       cs->cur = cs->cur - 3;
+@@ -668,6 +814,12 @@ struct tu_reg_value {
+    STATIC_ASSERT(ARRAY_SIZE(regs) <= 16);               \
+                                                         \
+    tu_cs_emit_pkt4((cs), regs[0].reg, count);             \
++   /* data-a-live (D2, GPU_FIX2): pkt4 reserve failed and tu_cs_emit()       \
++    * was a no-op; the count payload dwords were never reserved, so the      \
++    * *p++ writes below would run past the current BO (or into unrelated     \
++    * data).  Leave the macro without touching cur. */                      \
++   if (unlikely((cs)->cs_error != VK_SUCCESS))            \
++      break;                                              \
+    uint32_t *p = (cs)->cur;                               \
+    __ONE_REG( 0, regs);                                 \
+    __ONE_REG( 1, regs);                                 \
+@@ -697,6 +849,17 @@ struct tu_pkt {
+        : cs(cs), pkt(pkt)
+    {
+       tu_cs_reserve(cs, ndwords + 1);
++      /* data-a-live (D2, GPU_FIX2): when the reservation failed there is
++       * no slot for this packet header.  Bumping cur and registering the
++       * builder would make flush() write *start one dword past the BO (or
++       * into space reserved for someone else).  Mark the builder invalid:
++       * append() is already a no-op through tu_cs_emit(), flush() returns
++       * without writing, and tu_queue refuses the submit on cs_error. */
++      if (unlikely(cs->cs_error != VK_SUCCESS)) {
++         start = nullptr;
++         return;
++      }
++
+       start = cs->cur;
+       cs->cur++; /* Leave a slot for the packet header when we're done. */
+       assert(!cs->pkt);
+@@ -741,6 +904,16 @@ struct tu_pkt {
+          return;
+       }
+ 
++      if (unlikely(!start)) {
++         /* data-a-live (D2, GPU_FIX2): the constructor failed to reserve and
++          * never registered this builder, so there is no header slot and cur
++          * was not advanced.  Do not touch cs->pkt (it was never set) or the
++          * stream.
++          */
++         cs = NULL;
++         return;
++      }
++
+       assert(start);
+       assert(cs->pkt == this);
+ 
+diff --git a/src/freedreno/vulkan/tu_cs_bounds.h b/src/freedreno/vulkan/tu_cs_bounds.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..edc3c37ef1a4d1a235908214471b6d5e14b70e15
+--- /dev/null
++++ b/src/freedreno/vulkan/tu_cs_bounds.h
+@@ -0,0 +1,32 @@
++/*
++ * Copyright © 2026 data-a-live
++ * SPDX-License-Identifier: MIT
++ *
++ * Overflow-safe range predicate shared by command-stream recording
++ * (tu_cs_add_entry) and packing (tu_cs_emit_ib, darwin_submit_add_entries).
++ *
++ * This header is deliberately dependency-free so the predicate can be
++ * compiled and property-tested on the host without a full Mesa build.
++ */
++
++#ifndef TU_CS_BOUNDS_H
++#define TU_CS_BOUNDS_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++/*
++ * True when [offset, offset + size) lies inside [0, bo_size].
++ *
++ * Written as a subtraction instead of `offset + size <= bo_size` so the
++ * addition cannot overflow: for a 64-bit bo_size the largest legal offset
++ * is bo_size, and a size larger than bo_size is rejected before the
++ * subtraction is evaluated.
++ */
++static inline bool
++tu_cs_range_fits(uint64_t bo_size, uint64_t offset, uint64_t size)
++{
++   return size <= bo_size && offset <= bo_size - size;
++}
++
++#endif /* TU_CS_BOUNDS_H */
+diff --git a/src/freedreno/vulkan/tu_device.h b/src/freedreno/vulkan/tu_device.h
+index 356ab865d45c9c060cc829bc9ce5f4279efc1cd4..92c4521a7149c565ffc9ea3c5063fdffefa35647 100644
+--- a/src/freedreno/vulkan/tu_device.h
++++ b/src/freedreno/vulkan/tu_device.h
+@@ -303,6 +303,7 @@ struct tu_device
+    struct vk_device vk;
+    struct tu_instance *instance;
+    void *darwin_retire; /* Darwin KMD's bounded deferred BO retirement state. */
++   bool darwin_conn_owned; /* D3: this device holds one reference on the process-global connection. */
+ 
+    struct tu_queue *queues[TU_MAX_QUEUE_FAMILIES];
+    int queue_count[TU_MAX_QUEUE_FAMILIES];
+diff --git a/src/freedreno/vulkan/tu_knl_darwin.cc b/src/freedreno/vulkan/tu_knl_darwin.cc
+index 96772d6ab8dcea706e8bd544b74f1b17eae3e749..fffaa578a666e41ab9de0941c55d5cfb545f84a3 100644
+--- a/src/freedreno/vulkan/tu_knl_darwin.cc
++++ b/src/freedreno/vulkan/tu_knl_darwin.cc
+@@ -40,6 +40,60 @@
+ static struct {
+    io_connect_t conn;
+    bool open;
++   /* D3: the connection is process state; these count its holders. The instance probe
++    * holds one while it runs, every live tu_device holds one until darwin_device_finish. */
++   unsigned owners;
++   pthread_mutex_t conn_lock;   /* serialises open, the last close and the call leases */
++   /* P0-3f: dw_call must not touch the port while the last owner closes it.  Every
++    * call takes a lease under conn_lock (port, tunnel and selector copied,
++    * calls_inflight++), and the closer flips closing, then waits for calls_inflight
++    * to reach zero before IOServiceClose: no IOConnect call can run on a closed or
++    * recycled port name. */
++   bool closing;
++   unsigned calls_inflight;
++   pthread_cond_t conn_idle;
++   /* P0-3e: one GPU address space per connection.  A per-device heap over the
++    * same client window handed every device the same first IOVA (va_start),
++    * which is exactly the 0x100000000 collision that killed the second
++    * VkDevice's global BO.  The heap lives beside the connection it belongs
++    * to; every device allocates and frees from this one heap. */
++   struct util_vma_heap vma;
++   bool vma_ready;
++   /* P0-3f-b: vma_lock covers the whole heap, not just each hole walk.  The
++    * initialiser, every allocate/free and the teardown all take it; teardown
++    * clears vma_ready and frees the hole list while holding it, so no thread
++    * can be inside util_vma_heap_alloc/free with the nodes about to go.  Lock
++    * order is conn_lock -> vma_lock; nothing takes vma_lock and then a
++    * connection lease (the IOVA functions make no kernel call). */
++   pthread_mutex_t vma_lock;
++   /* P0-3h/i: close-window and lease-refusal telemetry.  Each counter is
++    * written under the lock named by its group, so the summary line needs no
++    * atomics and adds no shared state outside the existing locks.  The two
++    * refusal counters separate "this thread never got a lease" from
++    * kernel_notopen, a kIOReturnNotOpen returned by the port to a call that
++    * held a valid lease --- the two causes the 36.99 s trial logged as the
++    * same 49x NotOpen and could not tell apart afterwards. */
++   struct {
++      /* conn_lock */
++      unsigned hardware_opens;        /* successful IOServiceOpen */
++      unsigned open_reuses;           /* extra device on the live connection */
++      unsigned open_failures;
++      unsigned owners_max;
++      unsigned close_events;          /* last-owner closes */
++      unsigned close_with_inflight;
++      unsigned close_inflight_max;
++      uint64_t close_wait_ns_total;
++      uint64_t close_wait_ns_max;
++      unsigned lease_refused_closing; /* dw_conn_get: closing was set */
++      unsigned lease_refused_notopen; /* dw_conn_get: no connection */
++      unsigned kernel_failures;       /* call held a lease, kernel failed */
++      unsigned kernel_notopen;        /* ... and that failure was NotOpen */
++      /* vma_lock */
++      unsigned vma_teardowns;
++      unsigned vma_ops_after_teardown;
++      uint64_t vma_wait_ns_total;
++      uint64_t vma_wait_ns_max;
++   } tele;
+    pthread_mutex_t lock;
+    /* Fences of the submissions still possibly in flight, oldest first (the kernel keeps at most eight jobs). */
+    uint32_t inflight[8];
+@@ -53,7 +107,8 @@ static struct {
+    uint32_t last_fence;
+    NativeAdrenoAbiDeviceInfo info;
+    NativeAdrenoAbiParams params;
+-} dw = { .lock = PTHREAD_MUTEX_INITIALIZER };
++} dw = { .conn_lock = PTHREAD_MUTEX_INITIALIZER, .conn_idle = PTHREAD_COND_INITIALIZER,
++         .vma_lock = PTHREAD_MUTEX_INITIALIZER, .lock = PTHREAD_MUTEX_INITIALIZER };
+ 
+ /* Preserve the native handle, CPU view and IOVA until the captured ring fence
+  * actually completed. An unrelated later submission never extends this lease.
+@@ -72,13 +127,23 @@ struct darwin_retire_state {
+    uint64_t enqueued, reaped, pressure_waits;
+ };
+ 
++struct dw_conn_lease {
++   io_connect_t conn;
++   bool tunnel;
++   uint32_t selector;
++};
++
++/* P0-3f: transport over a connection that the caller already owns.  The open
++ * sequence uses this with the port it is still holding: dw.conn is not published
++ * (dw.open is false) until Query/GetDeviceInfo succeeded, so a lease taken there
++ * would either deadlock on conn_lock or run against a half-open client. */
+ static kern_return_t
+-dw_call(uint32_t method, const void *in, size_t in_size, void *out,
+-        size_t out_size)
++dw_call_raw(io_connect_t conn, bool tunnel, uint32_t selector, uint32_t method,
++            const void *in, size_t in_size, void *out, size_t out_size)
+ {
+    size_t out_bytes = out_size;
+-   if (!dw.tunnel)
+-      return IOConnectCallStructMethod(dw.conn, method, in, in_size, out_size ? out : NULL,
++   if (!tunnel)
++      return IOConnectCallStructMethod(conn, method, in, in_size, out_size ? out : NULL,
+                                        out_size ? &out_bytes : NULL);
+    uint8_t buffer[8 + sizeof(NativeAdrenoAbiSubmit)];
+    if (in_size > sizeof(NativeAdrenoAbiSubmit))
+@@ -87,10 +152,89 @@ dw_call(uint32_t method, const void *in, size_t in_size, void *out,
+    memcpy(buffer, header, sizeof(header));
+    if (in_size)
+       memcpy(buffer + sizeof(header), in, in_size);
+-   return IOConnectCallStructMethod(dw.conn, dw.selector, buffer, sizeof(header) + in_size, out_size ? out : NULL,
++   return IOConnectCallStructMethod(conn, selector, buffer, sizeof(header) + in_size, out_size ? out : NULL,
+                                     out_size ? &out_bytes : NULL);
+ }
+ 
++/* P0-3f: a lease pins the port for the duration of one call.  The snapshot is
++ * taken under conn_lock, so a concurrent reopen can neither change the selector
++ * under a tunnelled call nor hand a second connection's port to this call. */
++static bool
++dw_conn_get(struct dw_conn_lease *lease)
++{
++   pthread_mutex_lock(&dw.conn_lock);
++   if (!dw.open) {
++      dw.tele.lease_refused_notopen++;
++      pthread_mutex_unlock(&dw.conn_lock);
++      return false;
++   }
++   if (dw.closing) {
++      dw.tele.lease_refused_closing++;
++      pthread_mutex_unlock(&dw.conn_lock);
++      return false;
++   }
++   lease->conn = dw.conn;
++   lease->tunnel = dw.tunnel;
++   lease->selector = dw.selector;
++   dw.calls_inflight++;
++   pthread_mutex_unlock(&dw.conn_lock);
++   return true;
++}
++
++static void
++dw_conn_put(kern_return_t kr)
++{
++   pthread_mutex_lock(&dw.conn_lock);
++   if (kr != KERN_SUCCESS) {
++      dw.tele.kernel_failures++;
++      if (kr == kIOReturnNotOpen)
++         dw.tele.kernel_notopen++;
++   }
++   if (--dw.calls_inflight == 0 && dw.closing)
++      pthread_cond_broadcast(&dw.conn_idle);
++   pthread_mutex_unlock(&dw.conn_lock);
++}
++
++static kern_return_t
++dw_call(uint32_t method, const void *in, size_t in_size, void *out,
++        size_t out_size)
++{
++   struct dw_conn_lease lease;
++   if (!dw_conn_get(&lease))
++      return kIOReturnNotOpen;
++   kern_return_t kr = dw_call_raw(lease.conn, lease.tunnel, lease.selector,
++                                  method, in, in_size, out, out_size);
++   dw_conn_put(kr);
++   return kr;
++}
++
++/* P0-3f: the two direct IOConnectMapMemory64/UnmapMemory64 sites take the same
++ * lease; otherwise a call can still reach a closed port after dw_call itself is
++ * fixed, and the map/unmap pair is exactly where a recycled port name would hand
++ * a device another client's memory. */
++static kern_return_t
++dw_map_memory64(uint32_t token, mach_vm_address_t *address, mach_vm_size_t *length,
++                uint32_t options)
++{
++   struct dw_conn_lease lease;
++   if (!dw_conn_get(&lease))
++      return kIOReturnNotOpen;
++   kern_return_t kr = IOConnectMapMemory64(lease.conn, token, mach_task_self(), address, length, options);
++   dw_conn_put(kr);
++   return kr;
++}
++
++static kern_return_t
++dw_unmap_memory64(uint32_t token, mach_vm_address_t address)
++{
++   struct dw_conn_lease lease;
++   if (!dw_conn_get(&lease))
++      return kIOReturnNotOpen;
++   kern_return_t kr = IOConnectUnmapMemory64(lease.conn, token, mach_task_self(), address);
++   dw_conn_put(kr);
++   return kr;
++}
++
+ /* Finds an admitted selector: the driver answers a tunnel probe (method 0xffffffff) with success for every selector the sandbox lets through. */
+ static bool
+ dw_probe_selector(void)
+@@ -106,7 +250,7 @@ dw_probe_selector(void)
+ }
+ 
+ static VkResult
+-dw_open_connection(struct tu_instance *instance)
++dw_open_connection_locked(struct tu_instance *instance)
+ {
+    /* TU_DARWIN_SERVICE names the IOKit service (default: the AGX accelerator the original Metal discovery finds), TU_DARWIN_OPEN_TYPE its open
+     * type (default 0x4147, the type the driver serves to the plugin). NativeAdrenoGpuPublished with type 0 is the unsandboxed direct form. */
+@@ -136,31 +280,135 @@ dw_open_connection(struct tu_instance *instance)
+       return vk_startup_errorf(instance, VK_ERROR_INITIALIZATION_FAILED, "no external-method selector is admitted for this process");
+    }
+ 
+-   kr = dw_call(NativeAdrenoMethodQuery, NULL, 0, &dw.params, sizeof(dw.params));
++   kr = dw_call_raw(dw.conn, dw.tunnel, dw.selector, NativeAdrenoMethodQuery, NULL, 0, &dw.params, sizeof(dw.params));
+    if (kr == KERN_SUCCESS && dw.params.abi_version != NativeAdrenoAbiVersion)
+       kr = kIOReturnUnsupported;
+    if (kr == KERN_SUCCESS)
+-      kr = dw_call(NativeAdrenoMethodGetDeviceInfo, NULL, 0, &dw.info, sizeof(dw.info));
++      kr = dw_call_raw(dw.conn, dw.tunnel, dw.selector, NativeAdrenoMethodGetDeviceInfo, NULL, 0, &dw.info, sizeof(dw.info));
+    if (kr != KERN_SUCCESS) {
+       IOServiceClose(dw.conn);
+       dw.conn = 0;
+       return vk_startup_errorf(instance, VK_ERROR_INITIALIZATION_FAILED,
+                                "NativeAdreno query failed: 0x%x", kr);
+    }
++   /* P0-3e: the client window is a property of the connection (Query returned
++    * it), so the shared heap is (re)initialised only here, while no device
++    * exists.  va_size is already page aligned by the kernel. */
++   mtx_lock(&dw.vma_lock);
++   util_vma_heap_init(&dw.vma, dw.info.va_start,
++                      dw.info.va_size & ~(os_page_size - 1));
++   dw.vma_ready = true;
++   mtx_unlock(&dw.vma_lock);
++   dw.closing = false;
++   dw.calls_inflight = 0;
+    dw.open = true;
+    dw.inflight_count = 0;
+    dw.last_fence = 0;
+    return VK_SUCCESS;
+ }
+ 
+-static void
+-dw_close_connection(void)
++/* D3: reference the process-global connection. A second VkInstance or VkDevice must
++ * reuse it, never IOServiceOpen again: the kernel serves one client slot, and a second
++ * open overwrites dw.conn while the first is live (the 49x NotOpen window in the
++ * 36.99 s trial). The lock covers the whole open sequence so two first users cannot
++ * both open. */
++static VkResult
++dw_open_connection(struct tu_instance *instance)
+ {
++   VkResult result;
++
++   pthread_mutex_lock(&dw.conn_lock);
+    if (dw.open) {
+-      IOServiceClose(dw.conn);
++      dw.owners++;
++      dw.tele.open_reuses++;
++      result = VK_SUCCESS;
++   } else {
++      result = dw_open_connection_locked(instance);
++      if (result == VK_SUCCESS && dw.open) {
++         dw.owners = 1;
++         dw.tele.hardware_opens++;
++      } else {
++         dw.tele.open_failures++;
++      }
++   }
++   if (dw.owners > dw.tele.owners_max)
++      dw.tele.owners_max = dw.owners;
++   pthread_mutex_unlock(&dw.conn_lock);
++   return result;
++}
++
++/* D3: drop one reference. The kernel client, and with it every BO the client owns, is
++ * closed only when the last holder releases it, so a failed second VkDevice can no
++ * longer free buffers that belong to a live one. */
++static void
++dw_connection_unref(void)
++{
++   io_connect_t conn = 0;
++   pthread_mutex_lock(&dw.conn_lock);
++   if (dw.owners == 0) {
++      mesa_loge("NativeAdreno: connection released without a reference");
++   } else if (--dw.owners == 0 && dw.open) {
++      /* P0-3e/P0-3f-b: no device remains, so no IOVA is live; the heap nodes go
++       * back.  The finish runs under vma_lock, the same lock every allocate and
++       * free holds across its hole-list walk: a thread already inside
++       * util_vma_heap_alloc/free keeps the lock, so teardown waits instead of
++       * freeing the list under it (the 3f tree freed it with no lock at all).
++       * vma_ready drops first so the next allocate is refused, not retried. */
++      uint64_t vma_t0 = os_time_get_nano();
++      mtx_lock(&dw.vma_lock);
++      uint64_t vma_t1 = os_time_get_nano();
++      if (dw.vma_ready) {
++         dw.vma_ready = false;
++         util_vma_heap_finish(&dw.vma);
++      }
++      mtx_unlock(&dw.vma_lock);
++      dw.tele.vma_teardowns++;
++      dw.tele.vma_wait_ns_total += vma_t1 - vma_t0;
++      if (vma_t1 - vma_t0 > dw.tele.vma_wait_ns_max)
++         dw.tele.vma_wait_ns_max = vma_t1 - vma_t0;
++      /* P0-3f: dw_call may still be inside the kernel on a thread that is racing
++       * the teardown.  Flip closing so no new lease is handed out, wait for the
++       * ones already handed out, then close outside the lock: the port name stays
++       * allocated until IOServiceClose, so a concurrent open cannot recycle it. */
++      unsigned inflight_at_close = dw.calls_inflight;
++      dw.tele.close_events++;
++      if (dw.calls_inflight) {
++         dw.tele.close_with_inflight++;
++         if (dw.calls_inflight > dw.tele.close_inflight_max)
++            dw.tele.close_inflight_max = dw.calls_inflight;
++      }
++      uint64_t close_t0 = os_time_get_nano();
++      dw.closing = true;
++      while (dw.calls_inflight)
++         pthread_cond_wait(&dw.conn_idle, &dw.conn_lock);
++      uint64_t close_t1 = os_time_get_nano();
++      dw.tele.close_wait_ns_total += close_t1 - close_t0;
++      if (close_t1 - close_t0 > dw.tele.close_wait_ns_max)
++         dw.tele.close_wait_ns_max = close_t1 - close_t0;
++      /* One line per last-owner close, printed while conn_lock still holds
++       * every counter it reads: a concurrent reopen cannot reset the
++       * numbers between the read and the log.  The cumulative counters are
++       * meant to be diffed against the previous close line. */
++      mesa_logi("NativeAdreno close #%u: inflight=%u waited=%lluus vma_wait_max=%lluus "
++                "refused={closing=%u,notopen=%u} kernel={fail=%u,notopen=%u} "
++                "opens={hw=%u,reuse=%u,fail=%u,owners_max=%u} "
++                "vma={teardowns=%u,ops_after=%u}\n",
++                dw.tele.close_events, inflight_at_close,
++                (unsigned long long)((close_t1 - close_t0) / 1000),
++                (unsigned long long)(dw.tele.vma_wait_ns_max / 1000),
++                dw.tele.lease_refused_closing, dw.tele.lease_refused_notopen,
++                dw.tele.kernel_failures, dw.tele.kernel_notopen,
++                dw.tele.hardware_opens, dw.tele.open_reuses,
++                dw.tele.open_failures, dw.tele.owners_max,
++                dw.tele.vma_teardowns, dw.tele.vma_ops_after_teardown);
++      conn = dw.conn;
+       dw.conn = 0;
+       dw.open = false;
++      dw.closing = false;
+    }
++   pthread_mutex_unlock(&dw.conn_lock);
++   if (conn)
++      IOServiceClose(conn);
+ }
+ 
+ static VkResult
+@@ -235,33 +483,42 @@ darwin_allocate_iova(struct tu_device *dev, uint64_t size, uint64_t client_iova,
+                      enum tu_bo_alloc_flags flags, uint64_t *iova)
+ {
+    *iova = 0;
+-   mtx_lock(&dev->vma_mutex);
++   mtx_lock(&dw.vma_lock);
++   if (!dw.vma_ready) {
++      dw.tele.vma_ops_after_teardown++;
++      mtx_unlock(&dw.vma_lock);
++      return VK_ERROR_INITIALIZATION_FAILED;
++   }
+    if (flags & TU_BO_ALLOC_REPLAYABLE) {
+       if (client_iova) {
+-         if (util_vma_heap_alloc_addr(&dev->vma, client_iova, size))
++         if (util_vma_heap_alloc_addr(&dw.vma, client_iova, size))
+             *iova = client_iova;
+          else {
+-            mtx_unlock(&dev->vma_mutex);
++            mtx_unlock(&dw.vma_lock);
+             return VK_ERROR_INVALID_OPAQUE_CAPTURE_ADDRESS;
+          }
+       } else {
+-         dev->vma.alloc_high = true;
+-         *iova = util_vma_heap_alloc(&dev->vma, size, os_page_size);
++         dw.vma.alloc_high = true;
++         *iova = util_vma_heap_alloc(&dw.vma, size, os_page_size);
+       }
+    } else {
+-      dev->vma.alloc_high = false;
+-      *iova = util_vma_heap_alloc(&dev->vma, size, os_page_size);
++      dw.vma.alloc_high = false;
++      *iova = util_vma_heap_alloc(&dw.vma, size, os_page_size);
+    }
+-   mtx_unlock(&dev->vma_mutex);
++   mtx_unlock(&dw.vma_lock);
+    return *iova ? VK_SUCCESS : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+ }
+ 
+ static void
+ darwin_free_iova(struct tu_device *dev, uint64_t iova, uint64_t size)
+ {
+-   mtx_lock(&dev->vma_mutex);
+-   util_vma_heap_free(&dev->vma, iova, size);
+-   mtx_unlock(&dev->vma_mutex);
++   (void) dev;
++   mtx_lock(&dw.vma_lock);
++   if (dw.vma_ready)
++      util_vma_heap_free(&dw.vma, iova, size);
++   else
++      dw.tele.vma_ops_after_teardown++;
++   mtx_unlock(&dw.vma_lock);
+ }
+ 
+ /* Called under retire->lock. All fence polls are nonblocking. Failed/uncertain
+@@ -288,8 +545,7 @@ darwin_reap_locked(struct tu_device *dev, struct darwin_retire_state *retire)
+       }
+       if (bo->token) {
+          if (bo->mapping) {
+-            kern_return_t kr = IOConnectUnmapMemory64(dw.conn, bo->token, mach_task_self(),
+-                                                     (mach_vm_address_t)(uintptr_t)bo->mapping);
++            kern_return_t kr = dw_unmap_memory64(bo->token, (mach_vm_address_t)(uintptr_t)bo->mapping);
+             if (kr != KERN_SUCCESS)
+                return retire->failure = vk_device_set_lost(&dev->vk, "deferred CPU unmap failed: 0x%x", kr);
+             bo->mapping = NULL;
+@@ -486,6 +742,40 @@ tu_darwin_stale_ib(const struct tu_cs *cs, const struct tu_bo *bo, uint64_t offs
+    pthread_mutex_unlock(&darwin_finished_lock);
+ }
+ 
++/* An entry whose [offset, offset+size) falls outside its BO.  This is the D2
++ * signature (0xFFEC + 0x7380 in a 64 KiB BO) and is a recording-side bug, not
++ * a finished BO: the handle is live and mapped.  Left out of both the entry
++ * table (tu_cs_add_entry) and the packed submission. */
++void
++tu_darwin_invalid_ib(const struct tu_cs *cs, const struct tu_bo *bo, uint64_t offset,
++                     uint32_t size, uint64_t bo_size)
++{
++   static unsigned reports;
++   if (p_atomic_inc_return(&reports) > 16)
++      return;
++   void *frames[12];
++   const int n = backtrace(frames, 12);
++   char where[1024];
++   darwin_describe(frames, n, where, sizeof(where));
++   syslog(LOG_ERR,
++          "pandora-turnip: IB BO %p +%#llx (%u bytes) outside BO size %#llx, left out of cs %p, recorded by%s",
++          (const void *)bo, (unsigned long long)offset, size,
++          (unsigned long long)bo_size, (const void *)cs, where);
++}
++
++/* data-a-live (GPU_LANEX): the entry was recorded against a BO handle that the slot no longer has. */
++void
++tu_darwin_reused_ib(const struct tu_bo *bo, uint64_t offset, uint32_t size, uint64_t recorded)
++{
++   static unsigned reports;
++   if (p_atomic_inc_return(&reports) > 16)
++      return;
++   syslog(LOG_ERR,
++          "pandora-turnip: entry BO %p +%#llx (%u bytes) recorded with handle %#llx, slot now %#llx, left out",
++          (const void *)bo, (unsigned long long)offset, size, (unsigned long long)recorded,
++          (unsigned long long)bo->darwin_handle);
++}
++
+ /* ---- buffer objects ---- */
+ 
+ static VkResult
+@@ -637,7 +927,7 @@ darwin_bo_map(struct tu_device *dev, struct tu_bo *bo, void *placed_addr)
+     * kIOMapAnywhere would give a cached mapping of memory the GPU reads non-cacheable. Write combine is Normal non-cacheable: the
+     * GPU sees CPU writes after a barrier, and memcpy/unaligned stores stay legal (device-memory mappings fault on those). */
+    uint32_t options = (placed_addr ? 0 : kIOMapAnywhere) | kIOMapWriteCombineCache;
+-   kr = IOConnectMapMemory64(dw.conn, reply.token, mach_task_self(), &address, &length, options);
++   kr = dw_map_memory64(reply.token, &address, &length, options);
+    if (kr != KERN_SUCCESS || !address || length < bo->size) {
+       NativeAdrenoAbiBoCpuUnmap undo = {.handle = bo->darwin_handle, .token = reply.token};
+       dw_call(NativeAdrenoMethodBoCpuUnmap, &undo, sizeof(undo), NULL, 0);
+@@ -788,10 +1078,26 @@ darwin_submit_add_entries(struct tu_device *device, void *_submit,
+    for (unsigned i = 0; i < num_entries; i++) {
+       /* data-a-live (tools/turnip/pandora_bocheck_submit.py): an entry in a BO already finished is logged and
+        * left out; the kernel would refuse the whole submission. */
+-      if (!entries[i].bo->iova) {
++      if (!entries[i].bo || !entries[i].bo->iova) {
+          tu_darwin_stale_ib(NULL, entries[i].bo, entries[i].offset, entries[i].size);
+          continue;
+       }
++      /* data-a-live (GPU_LANEX): the tu_bo struct lives in a slot array; a finished BO's slot can be
++       * refilled by a newer BO, so the pointer alone does not say the entry still belongs to it. */
++      if (entries[i].handle != entries[i].bo->darwin_handle) {
++         tu_darwin_reused_ib(entries[i].bo, entries[i].offset, entries[i].size, entries[i].handle);
++         continue;
++      }
++      /* data-a-live (D2, GPU_DRIVER_FIX_2026-12-03): last gate before the
++       * kernel.  tu_cs already refuses such entries; this keeps a corrupt
++       * entry from ever becoming a NativeAdrenoAbiSubmitBuffer. */
++      if (!entries[i].size ||
++          !tu_cs_range_fits(entries[i].bo->size, entries[i].offset,
++                            entries[i].size)) {
++         tu_darwin_invalid_ib(NULL, entries[i].bo, entries[i].offset,
++                              entries[i].size, entries[i].bo->size);
++         continue;
++      }
+       cmds[kept++] = (NativeAdrenoAbiSubmitBuffer) {
+          .handle = entries[i].bo->darwin_handle,
+          .iova = entries[i].bo->iova + entries[i].offset,
+@@ -1071,21 +1377,23 @@ static VkResult
+ darwin_device_init(struct tu_device *dev)
+ {
+    dev->fd = -1;
+-   /* The enumeration probe closed its connection; take the single slot for this device. */
+-   if (!dw.open) {
+-      VkResult result = dw_open_connection(dev->physical_device->instance);
+-      if (result != VK_SUCCESS)
+-         return result;
+-   }
++   /* D3: this device takes its own reference. The enumeration probe released its one at
++    * the end of tu_knl_darwin_load, so the first device opens here, as before. */
++   VkResult result = dw_open_connection(dev->physical_device->instance);
++   if (result != VK_SUCCESS)
++      return result;
++   dev->darwin_conn_owned = true;
+    struct darwin_retire_state *retire = (struct darwin_retire_state *)
+       vk_zalloc(&dev->vk.alloc, sizeof(*retire), 8, VK_SYSTEM_ALLOCATION_SCOPE_DEVICE);
+    if (!retire) {
+-      dw_close_connection();
++      dw_connection_unref();
++      dev->darwin_conn_owned = false;
+       return vk_error(dev, VK_ERROR_OUT_OF_HOST_MEMORY);
+    }
+    if (pthread_mutex_init(&retire->lock, NULL)) {
+       vk_free(&dev->vk.alloc, retire);
+-      dw_close_connection();
++      dw_connection_unref();
++      dev->darwin_conn_owned = false;
+       return vk_error(dev, VK_ERROR_INITIALIZATION_FAILED);
+    }
+    dev->darwin_retire = retire;
+@@ -1095,8 +1403,12 @@ darwin_device_init(struct tu_device *dev)
+ static void
+ darwin_device_finish(struct tu_device *dev)
+ {
+-   /* Closing the connection makes the kernel drain the GPU and free every object this client created. */
+-   dw_close_connection();
++   /* D3: release only this device's reference. The last release closes the client, which
++    * makes the kernel drain the GPU and free every object that client created. */
++   if (dev->darwin_conn_owned) {
++      dw_connection_unref();
++      dev->darwin_conn_owned = false;
++   }
+    struct darwin_retire_state *retire = (struct darwin_retire_state *)dev->darwin_retire;
+    if (retire) {
+       /* Some CreateDevice failure paths already destroyed the VMA heap/mutex.
+@@ -1207,7 +1519,7 @@ tu_knl_darwin_load(struct tu_instance *instance)
+    struct tu_physical_device *device = (struct tu_physical_device *)
+       vk_zalloc(&instance->vk.alloc, sizeof(*device), 8, VK_SYSTEM_ALLOCATION_SCOPE_INSTANCE);
+    if (!device) {
+-      dw_close_connection();
++      dw_connection_unref();
+       return vk_error(instance, VK_ERROR_OUT_OF_HOST_MEMORY);
+    }
+ 
+@@ -1261,8 +1573,9 @@ tu_knl_darwin_load(struct tu_instance *instance)
+    instance->knl = &darwin_knl_funcs;
+ 
+    result = tu_physical_device_init(device, instance);
+-   /* The enumeration probe only needed the facts; the device takes the slot again in device_init. */
+-   dw_close_connection();
++   /* The enumeration probe only needed the facts; the device takes a reference in
++    * device_init. This release closes the connection only if no live device holds one. */
++   dw_connection_unref();
+    if (result != VK_SUCCESS) {
+       mesa_loge("NativeAdreno: tu_physical_device_init failed (%d)", result);
+       vk_free(&instance->vk.alloc, device);
+diff --git a/src/freedreno/vulkan/tu_queue.cc b/src/freedreno/vulkan/tu_queue.cc
+index e06cd57915eb2d050072bdf0ee19785ce0846ca9..60eabaf42fab811bef9f60c447533afa941f76db 100644
+--- a/src/freedreno/vulkan/tu_queue.cc
++++ b/src/freedreno/vulkan/tu_queue.cc
+@@ -478,6 +478,28 @@ queue_submit(struct vk_queue *_queue, struct vk_queue_submit *vk_submit)
+       struct tu_cmd_buffer *cmd_buffer = cmd_buffers[i];
+       struct tu_cs *cs = &cmd_buffer->cs;
+ 
++      /* data-a-live (D2, GPU_FIX2): tu_cs_emit_call() promotes a child failure
++       * only at the moment it is called, while draw_cs and tile_store_cs keep
++       * receiving entries afterwards and are never re-read.  Fold a child
++       * failure into the main stream so the single gate below refuses the
++       * submit instead of packing a frame that lost draws to an OOM. */
++      if (cmd_buffer->draw_cs.cs_error != VK_SUCCESS)
++         tu_cs_set_error(cs, cmd_buffer->draw_cs.cs_error);
++      else if (cmd_buffer->tile_store_cs.cs_error != VK_SUCCESS)
++         tu_cs_set_error(cs, cmd_buffer->tile_store_cs.cs_error);
++      else if (cmd_buffer->draw_epilogue_cs.cs_error != VK_SUCCESS)
++         tu_cs_set_error(cs, cmd_buffer->draw_epilogue_cs.cs_error);
++
++      /* data-a-live (D2, GPU_DRIVER_FIX_2026-12-03): a recording-time bounds
++       * failure leaves the CS with a partially emitted packet or an entry
++       * that does not fit its BO.  Fail the submit instead of packing a
++       * corrupt IB that the kernel would have to refuse. */
++      if (cs->cs_error != VK_SUCCESS) {
++         result = cs->cs_error;
++         pthread_mutex_unlock(&device->submit_mutex);
++         goto out;
++      }
++
+       if (perf_pass_index != ~0) {
+          struct tu_cs_entry *perf_cs_entry =
+             &cmd_buffer->device->perfcntrs_pass_cs_entries[perf_pass_index];
+@@ -491,6 +513,11 @@ queue_submit(struct vk_queue *_queue, struct vk_queue_submit *vk_submit)
+       if (u_trace_submission_data &&
+           u_trace_submission_data->timestamp_copy_data) {
+          struct tu_cs *cs = &u_trace_submission_data->timestamp_copy_data->cs;
++         if (cs->cs_error != VK_SUCCESS) {
++            result = cs->cs_error;
++            pthread_mutex_unlock(&device->submit_mutex);
++            goto out;
++         }
+          submit_add_entries(device, submit, &dump_cmds, cs->entries,
+                             cs->entry_count);
+       }
+@@ -498,6 +525,11 @@ queue_submit(struct vk_queue *_queue, struct vk_queue_submit *vk_submit)
+ 
+    autotune_cs = device->autotune->on_submit(cmd_buffers, cmdbuf_count);
+    if (autotune_cs) {
++      if (autotune_cs->cs_error != VK_SUCCESS) {
++         result = autotune_cs->cs_error;
++         pthread_mutex_unlock(&device->submit_mutex);
++         goto out;
++      }
+       submit_add_entries(device, submit, &dump_cmds, autotune_cs->entries,
+                          autotune_cs->entry_count);
+    }

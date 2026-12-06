@@ -46,7 +46,7 @@ jobs:
           EXPECT_COUNT: "77"
           CHAIN_SHA256: e2dd716480a80f3a61b3585979d3de0338a389462894bd616fe4f0ca03f2b220
           PATCH_SHA256: 52fa80966c74bae29bb07a6b5119c23b391439a00f5bca04675a878c22498239
-          GATE_PINS_SHA256: efb2462cc23623b4e80e2c59cc9f0eaaead76001224498e0abbdc6aa7f16b2e7
+          GATE_PINS_SHA256: 5b058b6d0ea111b6050225236281992ba9c7563753452007615cad9638bc11a3
         run: bash ci/patch_preflight.sh .
 
       - name: Fetch build script
@@ -197,12 +197,13 @@ jobs:
           path: out/
           if-no-files-found: warn
 
+ origin/ci/20261206-gpu-s2
   gpu-driver:
     runs-on: macos-15-intel
     timeout-minutes: 60
     env:
       GPU_SEED_SHA256: a700af69524354e8762f1dd5ee72feec3060258cb096a3cc52273d2a2c58170d
-      GPU_STAGE_SHA256: 8f076c69f25e66f2b18fb79a7fd25a81399c528ce8258042e462dd403b8f2b27
+      GPU_STAGE_SHA256: 93870a89d5366799c7f4e4d2729ddfa7999df38929d2469dc302aade2eeec931 origin/ci/20261206-gpu-s2
       GPU_PATCH_SHA256: 476860a899a65373d43ae8d8890c45aa55b4fd614645b895e4df7a3b8c5ac131
     steps:
       - uses: actions/checkout@v4
