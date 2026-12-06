@@ -197,13 +197,12 @@ jobs:
           path: out/
           if-no-files-found: warn
 
- origin/ci/20261206-gpu-s2
   gpu-driver:
     runs-on: macos-15-intel
     timeout-minutes: 60
     env:
       GPU_SEED_SHA256: a700af69524354e8762f1dd5ee72feec3060258cb096a3cc52273d2a2c58170d
-      GPU_STAGE_SHA256: 93870a89d5366799c7f4e4d2729ddfa7999df38929d2469dc302aade2eeec931 origin/ci/20261206-gpu-s2
+      GPU_STAGE_SHA256: 93870a89d5366799c7f4e4d2729ddfa7999df38929d2469dc302aade2eeec931
       GPU_PATCH_SHA256: 476860a899a65373d43ae8d8890c45aa55b4fd614645b895e4df7a3b8c5ac131
     steps:
       - uses: actions/checkout@v4
