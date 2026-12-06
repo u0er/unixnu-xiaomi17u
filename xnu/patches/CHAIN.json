@@ -1,13 +1,13 @@
 {
  "schema": 1,
- "generated": "2026-12-07T03:20:19+0800",
+ "generated": "2026-12-07T05:35:11+0800",
  "generator": "xnu/patches/chain_gate.py write-manifest",
  "seed": {
   "tree": "66b0729f36387ee60864c348a4480e88c4588797",
   "commit": "HEAD",
   "repo": "/mnt/c/Users/1/Documents/Codex/2026-10-31/wo-x/.temp/patch-stable14/seed-plus"
  },
- "patch_count": 78,
+ "patch_count": 80,
  "patches": [
   "0537-appsync-user-trust.patch",
   "0565-pandora-pas-pil-shm.patch",
@@ -85,6 +85,8 @@
   "0722-sweetusb-ncm-tx-short-packet-cap.patch",
   "0723-sweetusb-tx-start-reject.patch",
   "0724-pandora-gpu-smmu-classify.patch",
+  "0725-pandora-gpu-close-uaf-guard.patch",
+  "0726-pandora-gpu-dcvs-floor-kick.patch",
   "0727-sweetusb-iap2-reject-unlock.patch",
   "0728-sweetusb-ncm-rx-arm-guard.patch"
  ],
@@ -375,7 +377,7 @@
   },
   {
    "file": "bsd/dev/pandora_gpu.c",
-   "terminal": "0fac49b6d0f682d180ed727acb0236bf9610f466",
+   "terminal": "1119d8f2b7c9c4fd59ec54fc2a01f04f90cccad5",
    "steps": [
     {
      "patch": "0647-pandora-gpu-postflush.patch",
@@ -389,6 +391,20 @@
      "pre": "406425bfb0df0ad6413627581792ddd143494598",
      "post": "0fac49b6d0f682d180ed727acb0236bf9610f466",
      "declared": "406425b..0fac49b",
+     "ok": true
+    },
+    {
+     "patch": "0725-pandora-gpu-close-uaf-guard.patch",
+     "pre": "0fac49b6d0f682d180ed727acb0236bf9610f466",
+     "post": "0629d847f4149d96cb171f8d645a582231fad5fd",
+     "declared": "0fac49b6d0f682d180ed727acb0236bf9610f466..0629d847f4149d96cb171f8d645a582231fad5fd",
+     "ok": true
+    },
+    {
+     "patch": "0726-pandora-gpu-dcvs-floor-kick.patch",
+     "pre": "0629d847f4149d96cb171f8d645a582231fad5fd",
+     "post": "1119d8f2b7c9c4fd59ec54fc2a01f04f90cccad5",
+     "declared": "0629d84..1119d8f",
      "ok": true
     }
    ]
@@ -818,8 +834,8 @@
    ]
   }
  ],
- "index_steps": 72,
- "index_ok": 72,
+ "index_steps": 74,
+ "index_ok": 74,
  "allow_skip": [],
  "promotions": [],
  "pending": [],
@@ -901,6 +917,8 @@
   "0723-sweetusb-tx-start-reject.patch": "d50171ae0c8951f68c7eb563e0cc6a69872ef1dcd8c35b3dd85f19586899e0a7",
   "0724-pandora-gpu-smmu-classify.patch": "18b3315d861c532a4e0bcff2ed10653007dcff06c61a66e7de400ef6d2466dde",
   "0727-sweetusb-iap2-reject-unlock.patch": "d1c2a99c9fce140aded8be617d9b2ad5b923d3799350d516bd0d24633c0018f1",
-  "0728-sweetusb-ncm-rx-arm-guard.patch": "7d312019fa3dde4361120488b31425e60638fabe21e018c7483f08a230037e3d"
+  "0728-sweetusb-ncm-rx-arm-guard.patch": "7d312019fa3dde4361120488b31425e60638fabe21e018c7483f08a230037e3d",
+  "0725-pandora-gpu-close-uaf-guard.patch": "def102af03983a6e66c055489e5c910cf4d9f34dd15c7e44cd20b1ba98dd1eeb",
+  "0726-pandora-gpu-dcvs-floor-kick.patch": "adfb2dc720db1e209f41b97271bfff356d2ce5cc15194600f60857e5cb558c6a"
  }
 }

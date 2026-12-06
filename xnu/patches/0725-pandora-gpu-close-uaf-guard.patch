@@ -1,0 +1,178 @@
+diff --git a/bsd/dev/pandora_gpu.c b/bsd/dev/pandora_gpu.c
+index 0fac49b6d0f682d180ed727acb0236bf9610f466..0629d847f4149d96cb171f8d645a582231fad5fd 100755
+--- a/bsd/dev/pandora_gpu.c
++++ b/bsd/dev/pandora_gpu.c
+@@ -2381,6 +2381,8 @@ gpu_bo_release(struct gpu_bo *b)
+ }
+ static struct {
+ 	bool used, reset;
++	bool closing;                   /* 0482: close began; submissions are refused until the fence passes */
++	uint32_t close_fence;           /* the gpu_seqno snapshot taken under gpu_lock when close began */
+ 	uint64_t va_start, va_size;
+ 	char name[24];                  /* the opening process (patch 0189: the watch log) */
+ 	uint32_t allocs, imports, maps, submits, frees, fence;
+@@ -2607,6 +2609,27 @@ pandora_gpu_wait(uint64_t fence, uint64_t timeout_ns)
+ 	return 0;
+ }
+ 
++/* 0482: free the buffers of a close that timed out once its fence has passed. Called with gpu_lock held. */
++static unsigned
++gpu_client_reclaim_locked(unsigned client)
++{
++	unsigned n = 0;
++	if (!gpu_clients[client].used || !gpu_clients[client].closing)
++		return 0;
++	if (!gpu_fence_done(gpu_clients[client].close_fence))
++		return 0;
++	for (unsigned i = 0; i < GPU_MAX_BOS; i++) {
++		struct gpu_bo *b = &gpu_bos[i];
++		if (b->used && b->client == (int)client) {
++			gpu_bo_release(b);
++			n++;
++		}
++	}
++	gpu_clients[client].closing = false;
++	gpu_clients[client].used = false;
++	return n;
++}
++
+ /* A client and its window; -1 while the GPU is not up or all windows are taken. */
+ int pandora_gpu_open(void);
+ int
+@@ -2616,6 +2639,9 @@ pandora_gpu_open(void)
+ 	lck_mtx_lock(&gpu_lock);
+ 	/* 0332: 15 windows of 4 GiB with a 36-bit GPU context; the 32-bit layout has 4 (gpu_window32). */
+ 	const unsigned clients = gpu_smmu.tcfg.input_bits >= 36 ? GPU_MAX_CLIENTS : 4;
++	unsigned reclaimed = 0;
++	for (unsigned i = 0; gpu_ready && i < clients; i++)
++		reclaimed += gpu_client_reclaim_locked(i);
+ 	for (unsigned i = 0; gpu_ready && i < clients && c < 0; i++) {
+ 		if (!gpu_clients[i].used) {
+ 			gpu_clients[i].used = true;
+@@ -2628,6 +2654,8 @@ pandora_gpu_open(void)
+ 		}
+ 	}
+ 	lck_mtx_unlock(&gpu_lock);
++	if (reclaimed)
++		printf("PANDORA GPU: reclaimed %u buffers from a timed-out close\n", reclaimed);
+ 	if (c >= 0) {
+ 		printf("PANDORA GPU: client %d (%s) window %#llx+%#llx\n", c, gpu_clients[c].name, gpu_clients[c].va_start,
+ 		    gpu_clients[c].va_size);
+@@ -2647,14 +2675,63 @@ pandora_gpu_window(int client, uint64_t *start, uint64_t *size)
+ 	*size = gpu_clients[client].va_size;
+ }
+ 
+-/* After the client's work (at most 2 s, as NativeAdrenoPublish waits), every buffer it owns goes. */
++/* After the client's work (at most 2 s, as NativeAdrenoPublish waits), every buffer it owns goes.
++ * 0482: the fence is snapshotted under gpu_lock (a concurrent submit can no longer slip past it), the
++ * 2 s wait result is checked, and on timeout the buffers are retained and the window stays taken until
++ * gpu_client_reclaim_locked() sees the fence pass.  Freeing on timeout was a use-after-free window. */
+ void pandora_gpu_close(int client);
+ void
+ pandora_gpu_close(int client)
+ {
+-	(void)pandora_gpu_wait(gpu_seqno, 2000000000ull);
++	const uint64_t t0 = mach_absolute_time();
++	if (client < 0 || (unsigned)client >= GPU_MAX_CLIENTS) {
++		printf("PANDORA GPU: close client %d ignored (invalid)\n", client);
++		return;
++	}
+ 	lck_mtx_lock(&gpu_lock);
+-	unsigned n = 0;
++	if (!gpu_clients[client].used) {
++		lck_mtx_unlock(&gpu_lock);
++		printf("PANDORA GPU: close client %d ignored (not open)\n", client);
++		return;
++	}
++	if (gpu_clients[client].closing) {
++		/* A retry after a timed-out close: reclaim without another 2 s wait if the fence has passed. */
++		const unsigned reclaimed = gpu_client_reclaim_locked((unsigned)client);
++		if (!gpu_clients[client].used) {
++			lck_mtx_unlock(&gpu_lock);
++			uint64_t ns = 0;
++			absolutetime_to_nanoseconds(mach_absolute_time() - t0, &ns);
++			printf("PANDORA GPU: close client %d wait=0 after %llu ms, buffers freed=%u\n",
++			    client, ns / 1000000ull, reclaimed);
++			return;
++		}
++	} else {
++		gpu_clients[client].closing = true;
++		/* U4b (gpu-close-uaf-d1): the retry-reclaim path frees on close_fence; left unassigned it
++		 * read 0, and gpu_fence_done(0) is always true in the kernel ((int32_t)(retired - 0) >= 0),
++		 * so a close retry or a re-open freed the buffers while the fence was still pending. */
++		gpu_clients[client].close_fence = gpu_seqno;
++	}
++	const uint32_t fence = gpu_seqno;
++	lck_mtx_unlock(&gpu_lock);
++
++	const int err = pandora_gpu_wait(fence, 2000000000ull);
++	uint64_t ns = 0;
++	absolutetime_to_nanoseconds(mach_absolute_time() - t0, &ns);
++
++	lck_mtx_lock(&gpu_lock);
++	unsigned n = 0, retained = 0;
++	if (err) {
++		for (unsigned i = 0; i < GPU_MAX_BOS; i++) {
++			const struct gpu_bo *b = &gpu_bos[i];
++			if (b->used && b->client == client)
++				retained++;
++		}
++		lck_mtx_unlock(&gpu_lock);
++		printf("PANDORA GPU: close client %d wait=%d after %llu ms, buffers retained=%u fence=%u\n",
++		    client, err, ns / 1000000ull, retained, fence);
++		return;
++	}
+ 	for (unsigned i = 0; i < GPU_MAX_BOS; i++) {
+ 		struct gpu_bo *b = &gpu_bos[i];
+ 		if (b->used && b->client == client) {
+@@ -2662,9 +2739,11 @@ pandora_gpu_close(int client)
+ 			n++;
+ 		}
+ 	}
++	gpu_clients[client].closing = false;
+ 	gpu_clients[client].used = false;
+ 	lck_mtx_unlock(&gpu_lock);
+-	printf("PANDORA GPU: client %d closed, %u buffers freed\n", client, n);
++	printf("PANDORA GPU: close client %d wait=0 after %llu ms, buffers freed=%u\n",
++	    client, ns / 1000000ull, n);
+ }
+ 
+ /*
+@@ -2706,15 +2785,23 @@ pandora_gpu_bo_alloc(int client, uint64_t bytes, uint32_t align_log2, uint64_t *
+ 		/* 3g: an exhausted slot table and an exhausted pool are different failures; the old
+ 		 * line printed slot 4096 for both and its one 8-line budget could hide a class. */
+ 		static unsigned reported_slot, reported_pool;
++		/* 0482 (LANEX, rebased onto 3g): every client's first refusal is logged even after a
++		 * class budget is spent; the per-class budgets then keep the log bounded. */
++		static bool first_refused[GPU_MAX_CLIENTS];
++		const bool first = client >= 0 && (unsigned)client < GPU_MAX_CLIENTS && !first_refused[client];
+ 		if (slot_full) {
+ 			err = ENOMEM;
+-			if (reported_slot++ < 4) {
++			if (first || reported_slot++ < 4) {
++				if (client >= 0 && (unsigned)client < GPU_MAX_CLIENTS)
++					first_refused[client] = true;
+ 				printf("PANDORA GPU: BO allocation refused: client %d bytes %#llx align %u "
+ 				    "reason slots exhausted (%u)\n", client, bytes, align_log2, GPU_MAX_BOS);
+ 			}
+ 		} else {
+ 			err = ENOSPC;
+-			if (reported_pool++ < 4) {
++			if (first || reported_pool++ < 4) {
++				if (client >= 0 && (unsigned)client < GPU_MAX_CLIENTS)
++					first_refused[client] = true;
+ 				uint64_t free_bytes = 0, largest = 0;
+ 				for (unsigned j = 0; j < gpu_next; j++) {
+ 					free_bytes += gpu_ext_len[j];
+@@ -3121,6 +3208,11 @@ pandora_gpu_submit(int client, const uint64_t *iova, const uint64_t *bytes, unsi
+ 	}
+ 	int err = 0;
+ 	lck_mtx_lock(&gpu_lock);
++	/* 0482: a client that is closing must not start new work between the close's fence snapshot and the free. */
++	if (client < 0 || (unsigned)client >= GPU_MAX_CLIENTS || !gpu_clients[client].used ||
++	    gpu_clients[client].closing) {
++		err = EBUSY;
++	}
+ 	for (unsigned i = 0; i < n && !err; i++) {
+ 		err = EINVAL;
+ 		if ((iova[i] & 3) || !bytes[i] || (bytes[i] & 3) || bytes[i] / 4 > 0xfffff) {

@@ -1,0 +1,46 @@
+diff --git a/bsd/dev/pandora_gpu.c b/bsd/dev/pandora_gpu.c
+index 0629d84..1119d8f 100644
+--- a/bsd/dev/pandora_gpu.c
++++ b/bsd/dev/pandora_gpu.c
+@@ -3081,6 +3081,7 @@ static uint64_t gpu_stat_submits, gpu_stat_ns, gpu_stat_max_ns, gpu_stat_flushed
+  * wakes it (gpu_dcvs_thread boosts, as msm_devfreq_active does). */
+ static int gpu_dcvs_chan;
+ static uint32_t gpu_dcvs_kick;
++static uint64_t gpu_dcvs_kick_ns = 50ull * NSEC_PER_MSEC;   /* 0726: kick threshold, display-dcv D2 pandora_gpu_dcvs_kick_ms; default = the old 50 ms */
+ static uint64_t gpu_last_submit_abs;
+ 
+ /*
+@@ -3294,7 +3295,7 @@ pandora_gpu_submit(int client, const uint64_t *iova, const uint64_t *bytes, unsi
+ 		gpu_clients[client].reset = false;
+ 		uint64_t gap;
+ 		absolutetime_to_nanoseconds(t0 - gpu_last_submit_abs, &gap);
+-		if (gpu_last_submit_abs && gap >= 50ull * NSEC_PER_MSEC) {
++		if (gpu_last_submit_abs && gap >= __atomic_load_n(&gpu_dcvs_kick_ns, __ATOMIC_RELAXED)) {
+ 			__atomic_store_n(&gpu_dcvs_kick, 1, __ATOMIC_RELAXED);
+ 			thread_wakeup(&gpu_dcvs_chan);
+ 		}
+@@ -4065,6 +4066,12 @@ gpu_dcvs_thread(void *arg, wait_result_t result)
+ 	uint32_t top = NGPU - 1, cur = 1;
+ 	(void)PE_parse_boot_argn("pandora_gpu_perf_max", &top, sizeof(top));
+ 	top = MAX(1u, MIN(top, (uint32_t)NGPU - 1));
++	uint32_t anim_floor = 1, kick_ms = 50;   /* 0726: defaults = today's behavior (floor off, kick at 50 ms) */
++	(void)PE_parse_boot_argn("pandora_gpu_perf_min", &anim_floor, sizeof(anim_floor));
++	anim_floor = MAX(1u, MIN(anim_floor, top));
++	(void)PE_parse_boot_argn("pandora_gpu_dcvs_kick_ms", &kick_ms, sizeof(kick_ms));
++	kick_ms = MAX(1u, kick_ms);
++	gpu_dcvs_kick_ns = (uint64_t)kick_ms * NSEC_PER_MSEC;
+ 	_Static_assert(sizeof(gpu_opp_bw) == NGPU - 1, "a bus-freq index per level");
+ 	gmu_wr(GMU_AO_GPU_CX_BUSY_MASK, 0xff000000u);
+ 	gmu_wr(GMU_POWER_COUNTER_SELECT_XO0, (gmu_rd(GMU_POWER_COUNTER_SELECT_XO0) & ~0xffu) | (1u << 5));
+@@ -4107,7 +4114,10 @@ gpu_dcvs_thread(void *arg, wait_result_t result)
+ 			boosts++;
+ 		}
+ 		absolutetime_to_nanoseconds(t, &since);
+-		const uint32_t floor = since < boost_until ? gpu_level_for(boost_hz, top) : 1;
++		/* 0726: active windows (busy or unretired work) and boost periods stay at or above anim_floor;
++		 * silence still drops to level 1, so the 80 ms idle path is unchanged. */
++		const uint32_t floor = since < boost_until ? MAX(gpu_level_for(boost_hz, top), anim_floor)
++		                          : (busy_ns > 0 || pending) ? anim_floor : 1;
+ 		/* The frequency that would have kept this window 50 % busy. */
+ 		const uint64_t need = (uint64_t)busy_ns * gpu_opps[cur - 1].hz * 2 / ns;
+ 		run_ns = busy_ns * 100 >= ns * 95 ? run_ns + ns : 0;
