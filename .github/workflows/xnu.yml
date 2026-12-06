@@ -43,9 +43,9 @@ jobs:
         # Fail in seconds, not after 60 s of macOS minutes: verifies the 71-patch
         # chain, the staging set and the snapshot pins before anything is fetched.
         env:
-          EXPECT_COUNT: "71"
-          CHAIN_SHA256: 89a670407b6f80aca872c7f38f9b2298134de3bc64f87651b9c1e3e68f37e124
-          PATCH_SHA256: 169ad55c2a08ccb26210e92e4ac090d94ebc75abe08bcfc76d0bd3a4974d4933
+          EXPECT_COUNT: "72"
+          CHAIN_SHA256: 32f6da73ef55a60be778f7ae25249ecb0fd76bf4b60f3916e2a3ebd730d24b29
+          PATCH_SHA256: 1ba9a5025d877786ec644691972e4e462fb79c2c099447983f07a23b1ba234d0
           GATE_PINS_SHA256: efb2462cc23623b4e80e2c59cc9f0eaaead76001224498e0abbdc6aa7f16b2e7
         run: bash ci/patch_preflight.sh .
 

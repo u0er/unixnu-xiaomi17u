@@ -1,0 +1,41 @@
+diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+index 14c7c73..6dc042d 100644
+@@ -3809,7 +3809,35 @@
+ 	io_buf_ptr_t *properties,
+ 	mach_msg_type_number_t *propertiesCnt )
+ {
+-	return kIOReturnUnsupported;
++	kern_return_t       err;
++	unsigned int        len;
++	OSObject *          obj;
++
++	CHECK( IORegistryEntry, registry_entry, entry );
++
++	obj = entry->dictionaryWithProperties();
++	if (!obj) {
++		return kIOReturnNotFound;
++	}
++
++	OSSerialize * s = OSSerialize::withCapacity(4096);
++	if (!s) {
++		obj->release();
++		return kIOReturnNoMemory;
++	}
++
++	if (obj->serialize( s )) {
++		len = s->getLength();
++		*propertiesCnt = len;
++		err = copyoutkdata( s->text(), len, properties );
++	} else {
++		err = kIOReturnUnsupported;
++	}
++
++	s->release();
++	obj->release();
++
++	return err;
+ }
+ 
+ #if CONFIG_MACF
