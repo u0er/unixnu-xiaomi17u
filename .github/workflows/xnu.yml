@@ -44,8 +44,8 @@ jobs:
         # chain, the staging set and the snapshot pins before anything is fetched.
         env:
           EXPECT_COUNT: "77"
-          CHAIN_SHA256: 76889e4b8f7d9ee198aa57088213608b630319e2349522ba6f5a0750e6ea1c63
-          PATCH_SHA256: 02df7afa013612011e9c47e889b5af47fe4f77765dd1c6ba2b405dc4beaaec3c
+          CHAIN_SHA256: 09849ef90badf3ed21b40a1c6f500787fbd2bb63f29a2c9397cd4a31b62b914d
+          PATCH_SHA256: 5f146364d53d8b9d0fa0dd51033c59ab0a68d44d918bdfb992904a8e335290d0
           GATE_PINS_SHA256: efb2462cc23623b4e80e2c59cc9f0eaaead76001224498e0abbdc6aa7f16b2e7
         run: bash ci/patch_preflight.sh .
 

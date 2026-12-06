@@ -698,7 +698,7 @@
   },
   {
    "file": "iokit/Kernel/arm/SweetFramebuffer.cpp",
-   "terminal": "5d8e4e8aea61a34b125ef06dbdb5eb41f35e21c4",
+   "terminal": "4f7a5b532cdbc24786c80e7647406e7b28835492",
    "steps": [
     {
      "patch": "0572-island-system.patch",
