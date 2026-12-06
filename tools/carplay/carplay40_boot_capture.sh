@@ -115,9 +115,9 @@ export MSYS_NO_PATHCONV=1
 #    v4 and v5 by bytes; a mismatch is a refusal (21), not a verdict.
 # Hard pins: no environment override.  A tampered copy must be refused, not
 # re-pinned by the caller.
-CP_V7_SHA=fecf4c2982af8f4bc81fc26cce08e1e93d5d1dc8affe1a4c2a56573741f192e2
-CP_V4_SHA=e121ef85c3f75087623a2bc1302b15777bb86a96e36716b982999f1d47bc1dc6
-CP_V5_SHA=475aa72cb213f98d0f45cc54970c9ea9104c7401a9f99e5e29d99f267eaf819e
+CP_V7_SHA=41ee3673148c552830fae7dfadd6daaea2e440be3a8a292ea2cd9cb348b7d273
+CP_V4_SHA=76446f5756a9e6ac5ffc85d18e01f6f0cff810da693b92a947fbd3f4c55a97e8
+CP_V5_SHA=e29f992ac66fac85ba065341a84ec06214f7abd784723c583060c018ed39efbf
 say "contract identity:"
 GOT_V7=$(sha256sum tools/carplay/cp_gate_contract_v7.py 2>/dev/null | cut -d' ' -f1)
 [ "$GOT_V7" = "$CP_V7_SHA" ] || bad 21 "v7 contract sha mismatch (got ${GOT_V7:-missing})"
