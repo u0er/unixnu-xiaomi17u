@@ -1,9 +1,9 @@
 {
  "schema": 1,
- "generated": "2026-12-07T03:22:47+0800",
- "generator": "sl-land-0537 (agent-183, 2026-12-07): re-pin for 0537 appsync-user-trust landing (77->78, withindex+sentinel-pre CI mode)",
- "chain_sha256": "76889e4b8f7d9ee198aa57088213608b630319e2349522ba6f5a0750e6ea1c63",
- "chain_patch_count": 78,
+ "generated": "2026-12-07T05:33:28+0800",
+ "generator": "gpu-chain-0730 (agent-72, 2026-12-07): re-pin for 0730 gpu-dcvs pending-fallback landing (78->79, withindex CI mode)",
+ "chain_sha256": "7f96462b40bc4f98ae1d110ac33dcee511e8d91cf8d9c87616a8611390ce95be",
+ "chain_patch_count": 79,
  "seed": {
   "repo": ".temp/patch-stable14/seed-plus",
   "commit": "HEAD",

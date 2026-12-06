@@ -1,0 +1,47 @@
+diff --git a/bsd/dev/pandora_gpu.c b/bsd/dev/pandora_gpu.c
+index 0fac49b..101fff4 100644
+--- a/bsd/dev/pandora_gpu.c
++++ b/bsd/dev/pandora_gpu.c
+@@ -3987,6 +3987,8 @@ gpu_dcvs_thread(void *arg, wait_result_t result)
+ 	uint64_t run_ns = 0, boost_until = 0, boost_hz = 0;
+ 	uint64_t win_busy = 0, win_ns = 0, at_level[NGPU] = {};
+ 	uint32_t down = 0, hold = 0, changes = 0, failed = 0, boosts = 0;
++	unsigned dcvs_frozen = 0;   /* 0730: XO0 busy counter frozen detection */
++	int dcvs_pending_mode = 0;  /* 0730: 1 = busy from pending work (fw v50030027 XO0 never counts) */
+ 	for (;;) {
+ 		uint64_t deadline;
+ 		clock_interval_to_deadline(DCVS_TICK_MS, NSEC_PER_MSEC, &deadline);
+@@ -3996,7 +3998,24 @@ gpu_dcvs_thread(void *arg, wait_result_t result)
+ 		const uint64_t busy = gpu_busy_ticks(), t = mach_absolute_time();
+ 		uint64_t ns, since;
+ 		absolutetime_to_nanoseconds(t - last_t, &ns);
+-		const uint64_t busy_ns = MIN(ns, (busy - last_busy) * 625 / 12);   /* 52.083 ns per XO tick */
++		const bool pending = (int32_t)(gpu_seqno - gpu_retired()) > 0;
++		uint64_t busy_ns = MIN(ns, (busy - last_busy) * 625 / 12);   /* 52.083 ns per XO tick */
++		/* 0730: on fw 50030027 the XO0 counter never increments while work is in flight (v3.1 ring: busy 0%
++		 * across 3,684 commits, clock parked at 222 MHz). Once the counter is seen frozen with work pending
++		 * three ticks running, switch to the pending-work signal: busy == the whole window while a commit is
++		 * in flight, idle otherwise. One-way; the hardware path remains for healthy firmwares. */
++		if (!dcvs_pending_mode) {
++			if (pending && busy_ns == 0) {
++				if (++dcvs_frozen >= 3) {
++					dcvs_pending_mode = 1;
++					printf("PANDORA GPU DCVS: XO0 busy counter frozen with work pending x%u; busy now follows pending work\n", dcvs_frozen);
++				}
++			} else {
++				dcvs_frozen = 0;
++			}
++		} else {
++			busy_ns = pending ? ns : 0;
++		}
+ 		last_busy = busy;
+ 		last_t = t;
+ 		if (!ns) {
+@@ -4005,7 +4024,6 @@ gpu_dcvs_thread(void *arg, wait_result_t result)
+ 		win_busy += busy_ns;
+ 		win_ns += ns;
+ 		at_level[cur] += ns;
+-		const bool pending = (int32_t)(gpu_seqno - gpu_retired()) > 0;
+ 		const bool active = busy_ns > 0 || pending;
+ 		/* Work after a gap without submissions: pandora_gpu_submit set the kick and woke us. */
+ 		if (__atomic_exchange_n(&gpu_dcvs_kick, 0, __ATOMIC_RELAXED)) {
