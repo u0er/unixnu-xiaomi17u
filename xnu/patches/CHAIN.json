@@ -1,14 +1,15 @@
 {
  "schema": 1,
- "generated": "2026-12-07T01:38:27+0800",
+ "generated": "2026-12-07T03:20:19+0800",
  "generator": "xnu/patches/chain_gate.py write-manifest",
  "seed": {
   "tree": "66b0729f36387ee60864c348a4480e88c4588797",
   "commit": "HEAD",
   "repo": "/mnt/c/Users/1/Documents/Codex/2026-10-31/wo-x/.temp/patch-stable14/seed-plus"
  },
- "patch_count": 77,
+ "patch_count": 78,
  "patches": [
+  "0537-appsync-user-trust.patch",
   "0565-pandora-pas-pil-shm.patch",
   "0569-baseband-qmi-lookup.patch",
   "0570-camera-payload-gate.patch",
@@ -664,6 +665,58 @@
    ]
   },
   {
+   "file": "bsd/kern/appsync_trust.inc",
+   "terminal": "bb89b9f7e8aa2b5ea18c77d8e6a8731f05cbb628",
+   "steps": [
+    {
+     "patch": "0537-appsync-user-trust.patch",
+     "pre": "0000000000000000000000000000000000000000",
+     "post": "bb89b9f7e8aa2b5ea18c77d8e6a8731f05cbb628",
+     "declared": "0000000000000000000000000000000000000000..bb89b9f7e8aa2b5ea18c77d8e6a8731f05cbb628",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bsd/kern/kern_exec.c",
+   "terminal": "51b96b5cd158496cbdce56db766694c07524dbaf",
+   "steps": [
+    {
+     "patch": "0537-appsync-user-trust.patch",
+     "pre": "2dd75f1bd21f6abf3a43a2298b45e5ab4e60e5f5",
+     "post": "51b96b5cd158496cbdce56db766694c07524dbaf",
+     "declared": "2dd75f1bd21f6abf3a43a2298b45e5ab4e60e5f5..51b96b5cd158496cbdce56db766694c07524dbaf",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bsd/kern/kern_trustcache.c",
+   "terminal": "7d9935d032983a1561e0d5580b7d163f05f7a1f4",
+   "steps": [
+    {
+     "patch": "0537-appsync-user-trust.patch",
+     "pre": "9066367bdc4edc5c3b84507a0ac0f85a6ef6d7e1",
+     "post": "7d9935d032983a1561e0d5580b7d163f05f7a1f4",
+     "declared": "9066367bdc4edc5c3b84507a0ac0f85a6ef6d7e1..7d9935d032983a1561e0d5580b7d163f05f7a1f4",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bsd/kern/ubc_subr.c",
+   "terminal": "511d66ff6dd3d52ca110a383d6d6cd989fb61997",
+   "steps": [
+    {
+     "patch": "0537-appsync-user-trust.patch",
+     "pre": "3a54491c42f19f0b63260cac5c5acfe3489a53ff",
+     "post": "511d66ff6dd3d52ca110a383d6d6cd989fb61997",
+     "declared": "3a54491c42f19f0b63260cac5c5acfe3489a53ff..511d66ff6dd3d52ca110a383d6d6cd989fb61997",
+     "ok": true
+    }
+   ]
+  },
+  {
    "file": "bsd/sweet_hfs/core/FileExtentMapping.c",
    "terminal": "7a296d971004984aef301af1535b967b0e59abe7",
    "steps": [
@@ -679,6 +732,19 @@
      "pre": "675615a8193965d7dfb040a594f75a92178b0566",
      "post": "7a296d971004984aef301af1535b967b0e59abe7",
      "declared": "675615a..7a296d9",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bsd/sys/trust_caches.h",
+   "terminal": "b286f60fe6669e67f759fb328214d6f213b6b2db",
+   "steps": [
+    {
+     "patch": "0537-appsync-user-trust.patch",
+     "pre": "f53e0f283732b37e7b39b3109b5dc7c92d29beab",
+     "post": "b286f60fe6669e67f759fb328214d6f213b6b2db",
+     "declared": "f53e0f283732b37e7b39b3109b5dc7c92d29beab..b286f60fe6669e67f759fb328214d6f213b6b2db",
      "ok": true
     }
    ]
@@ -752,12 +818,13 @@
    ]
   }
  ],
- "index_steps": 67,
- "index_ok": 67,
+ "index_steps": 72,
+ "index_ok": 72,
  "allow_skip": [],
  "promotions": [],
  "pending": [],
  "sha256": {
+  "0537-appsync-user-trust.patch": "1d1eee1c94376752d98353b468b9edc7f8fa36eea7f29576f48e3ec746b752f0",
   "0565-pandora-pas-pil-shm.patch": "f2355c7f282756092553a1a43ba7f2a906defc0b6a00f7fc658d42911703f6fb",
   "0569-baseband-qmi-lookup.patch": "95d74e5ffc9571a872f65099b982cb52b775083e3e219f45aedb01d2478b78b6",
   "0570-camera-payload-gate.patch": "3cb84f78a626e973e37313ca08e28de106e45385a14c70033c04d9cafc391805",

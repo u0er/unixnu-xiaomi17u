@@ -40,12 +40,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Patch chain preflight
-        # Fail in seconds, not after 60 s of macOS minutes: verifies the 77-patch
+        # Fail in seconds, not after 60 s of macOS minutes: verifies the 78-patch
         # chain, the staging set and the snapshot pins before anything is fetched.
         env:
-          EXPECT_COUNT: "77"
-          CHAIN_SHA256: 13404f4c8e064ea8e26a4fcf5a0f6a86cb02573db33d3bb2341d88982878ec8a
-          PATCH_SHA256: b9a7d3c7ce2d14e5df494e11dc6632200648e27f2adacaa1f0389bf8b998fa5d
+          EXPECT_COUNT: "78"
+          CHAIN_SHA256: 76889e4b8f7d9ee198aa57088213608b630319e2349522ba6f5a0750e6ea1c63
+          PATCH_SHA256: 02df7afa013612011e9c47e889b5af47fe4f77765dd1c6ba2b405dc4beaaec3c
           GATE_PINS_SHA256: efb2462cc23623b4e80e2c59cc9f0eaaead76001224498e0abbdc6aa7f16b2e7
         run: bash ci/patch_preflight.sh .
 
