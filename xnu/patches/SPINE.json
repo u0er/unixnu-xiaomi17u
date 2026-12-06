@@ -1,9 +1,9 @@
 {
  "schema": 1,
- "generated": "2026-12-07T05:35:11+0800",
- "generator": "gpu-chain-0726 (agent-73, 2026-12-07): re-pin for 0725 close-uaf-guard + 0726 dcvs floor/kick landing (78->80; 0726 hard-prereq 0725 per REGISTRY-0726 section 1)",
- "chain_sha256": "c1754503071789cf2b36ca6752667058cb23f138c99146eed98b56f6d00f6981",
- "chain_patch_count": 80,
+ "generated": "2026-12-07T06:15:39+0800",
+ "generator": "gpu-chain-0726 (agent-76, 2026-12-07): re-pin for 0730 dcvs backlog up-path landing (80->81; backlog up-path stacks on 0726 floor/kick, pandora_gpu.c terminal 1119d8f2->6b979904)",
+ "chain_sha256": "c9e6bf8676d96d84626232e4be5811131f5fab1663c8ea821a62fd9c330f652f",
+ "chain_patch_count": 81,
  "seed": {
   "repo": ".temp/patch-stable14/seed-plus",
   "commit": "HEAD",

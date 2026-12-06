@@ -1,0 +1,33 @@
+diff --git a/bsd/dev/pandora_gpu.c b/bsd/dev/pandora_gpu.c
+index 1119d8f..6b97990 100755
+--- a/bsd/dev/pandora_gpu.c
++++ b/bsd/dev/pandora_gpu.c
+@@ -4086,6 +4086,7 @@ gpu_dcvs_thread(void *arg, wait_result_t result)
+ 	uint64_t run_ns = 0, boost_until = 0, boost_hz = 0;
+ 	uint64_t win_busy = 0, win_ns = 0, at_level[NGPU] = {};
+ 	uint32_t down = 0, hold = 0, changes = 0, failed = 0, boosts = 0;
++	uint32_t dcvs_backlog = 0;         /* 0730: ticks with a commit in flight (short frames undercount busy) */
+ 	for (;;) {
+ 		uint64_t deadline;
+ 		clock_interval_to_deadline(DCVS_TICK_MS, NSEC_PER_MSEC, &deadline);
+@@ -4144,6 +4145,20 @@ gpu_dcvs_thread(void *arg, wait_result_t result)
+ 		if (active) {
+ 			idle_since = t;
+ 		}
++		/* 0730: backlog up-path. The busy counter undercounts the 116 fps UI's short frames (the
++		 * v3.1 ring: 3.5-17% busy while the need-formula asks for >45%, so the busy path never
++		 * fires and only the >=50 ms-gap kick moves the clock, while the down-path walks
++		 * 222->191->160 - the 60 s window's now=160 MHz). A commit still in flight two ticks
++		 * running (32 ms) means this level cannot retire the frames: step up one level, one per
++		 * two further pending ticks. The boost floor and the thermal/body caps below still win,
++		 * and a window without pending work drains the counter so the level can fall again. */
++		if (pending) {
++			if (++dcvs_backlog >= 2) {
++				want = MAX(want, MIN(top, cur + 1));
++			}
++		} else {
++			dcvs_backlog = 0;
++		}
+ 		want = MAX(want, floor);
+ 		const uint32_t tcap = __atomic_load_n(&pandora_gpu_thermal_top, __ATOMIC_RELAXED);
+ 		if (tcap != 0 && want > tcap) {
