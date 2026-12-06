@@ -45,7 +45,7 @@ jobs:
         env:
           EXPECT_COUNT: "77"
           CHAIN_SHA256: 13404f4c8e064ea8e26a4fcf5a0f6a86cb02573db33d3bb2341d88982878ec8a
-          PATCH_SHA256: 54af9d4188a52fa4bc63abf24311fc059a815f8009952d7078354b22d0c7400d
+          PATCH_SHA256: b9a7d3c7ce2d14e5df494e11dc6632200648e27f2adacaa1f0389bf8b998fa5d
           GATE_PINS_SHA256: efb2462cc23623b4e80e2c59cc9f0eaaead76001224498e0abbdc6aa7f16b2e7
         run: bash ci/patch_preflight.sh .
 
@@ -155,7 +155,6 @@ jobs:
             lipo -info "$lib" >> out/kdk-libs/arch.txt 2>&1 || true
           done
           ls -la out/kdk-libs
-          find out/kdk-libs -name '*\**' -delete 2>/dev/null || true
 
       - name: Package objects for local relinks
         if: always()
