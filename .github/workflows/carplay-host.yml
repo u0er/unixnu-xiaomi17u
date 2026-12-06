@@ -1,0 +1,67 @@
+name: carplay-host
+
+# CS-CP-1 (2026-12-06, carplay-lane): host-only gates for the CarPlay consumer
+# contracts and the lane40 single-boot runner. No device, no adb/fastboot, no
+# flash. Contracts are byte-pinned (v4 e121ef85..., v5 475aa72c..., v7
+# fecf4c29...); the runner's pins are re-verified against on-disk bytes here.
+
+on:
+  push:
+    paths:
+      - 'tools/carplay/**'
+      - '.github/workflows/carplay-host.yml'
+  pull_request:
+    paths:
+      - 'tools/carplay/**'
+      - '.github/workflows/carplay-host.yml'
+  workflow_dispatch:
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Contract suites + selftest
+        run: |
+          set -e
+          python -B tools/carplay/test_cp_gate_contract_v4.py
+          python -B tools/carplay/test_cp_gate_contract_v5.py
+          python -B tools/carplay/test_cp_gate_contract_v6.py
+          python -B tools/carplay/test_cp_gate_contract_v7.py
+          python -B tools/carplay/cp_gate_contract_v7.py --selftest
+
+      - name: Runner static gates (CS-CP-1)
+        run: |
+          set -e
+          python - <<'PY'
+          import hashlib, re
+          p = 'tools/carplay/carplay40_boot_capture.sh'
+          s = open(p, encoding='utf-8').read()
+          exec_lines = [l for l in s.splitlines() if not l.lstrip().startswith('#')]
+          def sha(f):
+              return hashlib.sha256(open(f, 'rb').read()).hexdigest()
+          pins = {'CP_V7_SHA': 'tools/carplay/cp_gate_contract_v7.py',
+                  'CP_V4_SHA': 'tools/carplay/cp_gate_contract_v4.py',
+                  'CP_V5_SHA': 'tools/carplay/cp_gate_contract_v5.py'}
+          for var, f in pins.items():
+              want = var + '=' + sha(f)
+              assert want in s, 'missing/incorrect pin: ' + var
+          req = [l for l in exec_lines if '--require' in l]
+          assert len(req) == 2 and all('--expect-sha' in l for l in req), '--require without --expect-sha'
+          assert not any('cp_gate_contract_v6' in l for l in exec_lines), 'v6 contract path remains'
+          assert 'cp_gate_contract_v7.py "$RUN" --combine --json "$RUN/verdict.json"' in s, 'v7 verdict line missing'
+          assert 'gate40 (shadow, not authoritative)' in s, 'gate40 must stay shadow'
+          assert 'runner_base=f9f44cbe' in s, 'runner_base disclosure missing'
+          refusals = {int(m) for l in exec_lines for m in re.findall(r'bad (\d+)\s', l)}
+          bands = {int(m) for l in exec_lines for m in re.findall(r'BAND=(\d+)', l)}
+          assert not (refusals & bands), 'band/refusal overlap: %s' % (refusals & bands)
+          assert refusals == {2, 3, 10, 11, 12, 13, 14, 15, 17, 18, 19, 21}, 'refusal vocabulary drifted'
+          assert bands == {0, 40, 41, 44, 45, 46, 47, 48}, 'band vocabulary drifted'
+          print('runner gates OK: pins=3, require=2 with --expect-sha, bands/refusals disjoint, v7 authority, runner_base disclosed')
+          PY
