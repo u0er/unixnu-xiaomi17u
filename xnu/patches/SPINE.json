@@ -1,8 +1,8 @@
 {
  "schema": 1,
- "generated": "2026-12-06T17:52:16.063Z",
+ "generated": "2026-12-06T17:56:08.099Z",
  "generator": "lead (2026-12-07): 76-chain + 0728 independent branch (76->77)",
- "chain_sha256": "76d1f27169bcaef155a1227a3b72e8350b0237faf93a01006f4cd7cb2538e186",
+ "chain_sha256": "e5a000cb873eac3044693c22b2e6ef5b0c4126234779a3353d560e014d65c208",
  "chain_patch_count": 77,
  "seed": {
   "repo": ".temp/patch-stable14/seed-plus",

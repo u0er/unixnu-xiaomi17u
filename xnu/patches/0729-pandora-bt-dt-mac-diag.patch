@@ -1,6 +1,7 @@
 diff --git a/bsd/dev/pandora_bt.c b/bsd/dev/pandora_bt.c
 --- a/bsd/dev/pandora_bt.c
 +++ b/bsd/dev/pandora_bt.c
+index 94d7d3e..bf36d19 100644
 @@ -108,6 +108,7 @@
  #include <kern/sched_prim.h>
  #include <machine/machine_routines.h>
