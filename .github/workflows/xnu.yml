@@ -155,6 +155,7 @@ jobs:
             lipo -info "$lib" >> out/kdk-libs/arch.txt 2>&1 || true
           done
           ls -la out/kdk-libs
+          find out/kdk-libs -name '*\**' -delete 2>/dev/null || true
 
       - name: Package objects for local relinks
         if: always()
