@@ -917,7 +917,6 @@
   "0726-pandora-gpu-dcvs-floor-kick.patch": "e22defdbb0887bae422aa67a2ce5c1c5a3e8ca384b4fffe35d4d2482b3ca9475",
   "0727-sweetusb-iap2-reject-unlock.patch": "d1c2a99c9fce140aded8be617d9b2ad5b923d3799350d516bd0d24633c0018f1",
   "0728-sweetusb-ncm-rx-arm-guard.patch": "7d312019fa3dde4361120488b31425e60638fabe21e018c7483f08a230037e3d",
-  "0731-nezha-island-denominator-fix.patch": "3d0bfd3a965e6ad0ecbdd2e090a2c19e50b18d90f737ef9466a00fbd1c00d93e",
-  "0732-nezha-island-text-render.patch": "23d9c61e36138c59a16da113dbefadc987343450bb485cc606f5d80f573efaa4"
+  "0731-nezha-island-denominator-fix.patch": "3d0bfd3a965e6ad0ecbdd2e090a2c19e50b18d90f737ef9466a00fbd1c00d93e"
  }
 }
