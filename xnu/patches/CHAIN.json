@@ -7,7 +7,7 @@
   "commit": "HEAD",
   "repo": "/mnt/c/Users/1/Documents/Codex/2026-10-31/wo-x/.temp/patch-stable14/seed-plus"
  },
- "patch_count": 79,
+ "patch_count": 80,
  "patches": [
   "0537-appsync-user-trust.patch",
   "0565-pandora-pas-pil-shm.patch",
@@ -87,7 +87,8 @@
   "0724-pandora-gpu-smmu-classify.patch",
   "0726-pandora-gpu-dcvs-floor-kick.patch",
   "0727-sweetusb-iap2-reject-unlock.patch",
-  "0728-sweetusb-ncm-rx-arm-guard.patch"
+  "0728-sweetusb-ncm-rx-arm-guard.patch",
+  "0731-nezha-island-denominator-fix.patch"
  ],
  "no_index": [
   "0565-pandora-pas-pil-shm.patch",
@@ -105,6 +106,7 @@
   "0632-pandora-bt-reset-ack-subcmd3.patch",
   "0677-pandora-bt-route-0x19-fire-and-forget.patch",
   "0679-pandora-bt-route-0x19-quiet-open.patch",
+  "0731-nezha-island-denominator-fix.patch",
   "0726-pandora-gpu-dcvs-floor-kick.patch"
  ],
  "files": [
@@ -818,9 +820,14 @@
     {
      "patch": "0683-sweetfb-tear-check-and-fill-inval.patch",
      "pre": "550aabd0d8ded3fb099ab0a28df1cfc69eedf696",
-     "post": "cc96f7738488133626cd06851444e47e7fe09965",
+     "post": "5d8e4e8aea61a34b125ef06dbdb5eb41f35e21c4",
      "declared": "550aabd..5d8e4e8",
      "ok": true
+    },
+    {
+     "patch": "0731-nezha-island-denominator-fix.patch",
+     "pre": "5d8e4e8aea61a34b125ef06dbdb5eb41f35e21c4",
+     "post": "aa51b2d2db4e5ef22a0127c1d2ff17abdea484af"
     }
    ]
   }
@@ -909,6 +916,7 @@
   "0724-pandora-gpu-smmu-classify.patch": "18b3315d861c532a4e0bcff2ed10653007dcff06c61a66e7de400ef6d2466dde",
   "0726-pandora-gpu-dcvs-floor-kick.patch": "e22defdbb0887bae422aa67a2ce5c1c5a3e8ca384b4fffe35d4d2482b3ca9475",
   "0727-sweetusb-iap2-reject-unlock.patch": "d1c2a99c9fce140aded8be617d9b2ad5b923d3799350d516bd0d24633c0018f1",
-  "0728-sweetusb-ncm-rx-arm-guard.patch": "7d312019fa3dde4361120488b31425e60638fabe21e018c7483f08a230037e3d"
+  "0728-sweetusb-ncm-rx-arm-guard.patch": "7d312019fa3dde4361120488b31425e60638fabe21e018c7483f08a230037e3d",
+  "0731-nezha-island-denominator-fix.patch": "3d0bfd3a965e6ad0ecbdd2e090a2c19e50b18d90f737ef9466a00fbd1c00d93e"
  }
 }
