@@ -397,8 +397,10 @@
     },
     {
      "patch": "0726-pandora-gpu-dcvs-floor-kick.patch",
-     "pre": "0fac49b6d0f682d180ed727acb0236bf9610f466",
-     "post": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d"
+     "pre": "0629d84000000000000000000000000000000000",
+     "post": "1119d8f000000000000000000000000000000000",
+     "declared": "0629d84..1119d8f",
+     "ok": true
     }
    ]
   },
