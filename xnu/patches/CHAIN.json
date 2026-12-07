@@ -381,7 +381,7 @@
   },
   {
    "file": "bsd/dev/pandora_gpu.c",
-   "terminal": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d",
+   "terminal": "ae76e1b4fb58f1ab05984440a7aac54183695f59",
    "steps": [
     {
      "patch": "0647-pandora-gpu-postflush.patch",
@@ -400,7 +400,7 @@
     {
      "patch": "0726-pandora-gpu-dcvs-floor-kick.patch",
      "pre": "0629d84000000000000000000000000000000000",
-     "post": "1119d8f000000000000000000000000000000000"
+     "post": "ae76e1b4fb58f1ab05984440a7aac54183695f59"
     }
    ]
   },
@@ -775,7 +775,7 @@
   },
   {
    "file": "iokit/Kernel/arm/SweetFramebuffer.cpp",
-   "terminal": "b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e",
+   "terminal": "b7bbf39aa53c934072b1f60650f37cf3656d06bc",
    "steps": [
     {
      "patch": "0572-island-system.patch",
@@ -834,7 +834,7 @@
     {
      "patch": "0732-nezha-island-text-render.patch",
      "pre": "aa51b2d2db4e5ef22a0127c1d2ff17abdea484af",
-     "post": "b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e"
+     "post": "b7bbf39aa53c934072b1f60650f37cf3656d06bc"
     }
    ]
   }
