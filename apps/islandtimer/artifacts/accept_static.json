@@ -1,0 +1,289 @@
+{
+  "root": "C:\\Users\\1\\Documents\\Codex\\2026-10-31\\wo-x\\apps\\islandtimer",
+  "passed": true,
+  "summary": "53/53 PASS",
+  "checks": [
+    {
+      "check": "inventory.complete",
+      "status": "PASS",
+      "detail": "15 files"
+    },
+    {
+      "check": "plist.app.parse",
+      "status": "PASS",
+      "detail": "binary/xml plist parsed"
+    },
+    {
+      "check": "plist.appex.parse",
+      "status": "PASS",
+      "detail": "binary/xml plist parsed"
+    },
+    {
+      "check": "plist.app.NSSupportsLiveActivities",
+      "status": "PASS",
+      "detail": "True"
+    },
+    {
+      "check": "plist.app.bundleId.placeholder",
+      "status": "PASS",
+      "detail": "$(PRODUCT_BUNDLE_IDENTIFIER)"
+    },
+    {
+      "check": "plist.app.packageType",
+      "status": "PASS",
+      "detail": "APPL"
+    },
+    {
+      "check": "plist.appex.extensionPoint",
+      "status": "PASS",
+      "detail": "com.apple.widgetkit-extension"
+    },
+    {
+      "check": "plist.appex.packageType",
+      "status": "PASS",
+      "detail": "XPC!"
+    },
+    {
+      "check": "project.yaml.parse",
+      "status": "PASS",
+      "detail": "project.yml parsed"
+    },
+    {
+      "check": "project.targets",
+      "status": "PASS",
+      "detail": "targets=['IslandTimer', 'IslandTimerWidget']"
+    },
+    {
+      "check": "project.app.bundleId",
+      "status": "PASS",
+      "detail": "com.nezha.islandtimer"
+    },
+    {
+      "check": "project.appex.bundleId",
+      "status": "PASS",
+      "detail": "com.nezha.islandtimer.widget"
+    },
+    {
+      "check": "project.appex.apiOnly",
+      "status": "PASS",
+      "detail": "APPLICATION_EXTENSION_API_ONLY"
+    },
+    {
+      "check": "project.embed.appex",
+      "status": "PASS",
+      "detail": "[{'target': 'IslandTimerWidget', 'embed': True}]"
+    },
+    {
+      "check": "project.deployment>=16.2",
+      "status": "PASS",
+      "detail": "16.2"
+    },
+    {
+      "check": "swift.shared.attributes",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.shared.contentState",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.shared.45min",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.app.request",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.app.activityContent",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.app.pushFree",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.app.update",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.app.end",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.app.reattach",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.app.NSSupportsLiveActivities",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.widget.activityConfiguration",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.widget.dynamicIsland",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.widget.expanded.leading",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.widget.expanded.trailing",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.widget.expanded.bottom",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.widget.compactLeading",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.widget.compactTrailing",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.widget.minimal",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.widget.systemTimer",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.widget.countsDown",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.widget.no.UIApplication",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.widget.no.remotePush",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.appimport",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "swift.widgetimport",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "braces.IslandTimer/IslandTimerApp.swift",
+      "status": "PASS",
+      "detail": "open=3 close=3"
+    },
+    {
+      "check": "braces.IslandTimer/ContentView.swift",
+      "status": "PASS",
+      "detail": "open=24 close=24"
+    },
+    {
+      "check": "braces.IslandTimer/TimerActivityController.swift",
+      "status": "PASS",
+      "detail": "open=23 close=23"
+    },
+    {
+      "check": "braces.IslandTimer/DeviceLog.swift",
+      "status": "PASS",
+      "detail": "open=8 close=8"
+    },
+    {
+      "check": "braces.IslandTimerWidget/IslandTimerWidgetBundle.swift",
+      "status": "PASS",
+      "detail": "open=2 close=2"
+    },
+    {
+      "check": "braces.IslandTimerWidget/IslandTimerLiveActivity.swift",
+      "status": "PASS",
+      "detail": "open=24 close=24"
+    },
+    {
+      "check": "braces.Shared/TimerAttributes.swift",
+      "status": "PASS",
+      "detail": "open=4 close=4"
+    },
+    {
+      "check": "python.compile.scripts/inspect_ipa.py",
+      "status": "PASS",
+      "detail": "compile()"
+    },
+    {
+      "check": "python.compile.scripts/accept_static.py",
+      "status": "PASS",
+      "detail": "compile()"
+    },
+    {
+      "check": "build.script.xcodebuild",
+      "status": "PASS",
+      "detail": "xcodebuild"
+    },
+    {
+      "check": "build.script.codesign --force --sign -",
+      "status": "PASS",
+      "detail": "codesign --force --sign -"
+    },
+    {
+      "check": "build.script.PlistBuddy",
+      "status": "PASS",
+      "detail": "PlistBuddy"
+    },
+    {
+      "check": "build.script.inspect_ipa.py",
+      "status": "PASS",
+      "detail": "inspect_ipa.py"
+    },
+    {
+      "check": "build.script.zip -qry",
+      "status": "PASS",
+      "detail": "zip -qry"
+    }
+  ],
+  "sha256": {
+    "IslandTimer/IslandTimerApp.swift": "7d80c94f04e865702ce655d3dd801c373c32806af03d3c2cdfefa91108cf2ccd",
+    "IslandTimer/ContentView.swift": "cdd9ea678b4c0ad11437ebe0dde41babc0952d7517adf90e1f5fc9a42a10191b",
+    "IslandTimer/TimerActivityController.swift": "883b1a8a90964b774a9e6dcec7e8f047b30e7a18397453a9f85d8c43751dc386",
+    "IslandTimer/DeviceLog.swift": "b3ad28b4d5d00506a023c60b8edec90fbd43e5d445505d81f2c25ef6931266e0",
+    "IslandTimerWidget/IslandTimerWidgetBundle.swift": "5c29bacaa255f96b33a1992fdd0fc50cec9972101043de2a64f295035d101ed1",
+    "IslandTimerWidget/IslandTimerLiveActivity.swift": "516155533e53730e5c8c7bddbb33c752472c3ca2fe98c27198e53258ac01c296",
+    "Shared/TimerAttributes.swift": "99724eba6692d65f71ab03fda5d9bf2ba7f1511ec1ddea5fbbd05b3eaeab1482",
+    "IslandTimer/Info.plist": "6bb3e5b872d7ab82a2e1319d57594541364b62ccbd183120630f03222559aae0",
+    "IslandTimerWidget/Info.plist": "00d890b374bee7b56a38c5429d4d872f11f8acde4b470658de531088a527a5a2",
+    "project.yml": "08118009915b9cef416861e48613bf4b29ce8cc58c01271c07bd502161fff8be"
+  },
+  "limitations": [
+    "No Swift/iOS SDK on this host: compilation is not verified here.",
+    "Runtime ActivityKit/WidgetKit behavior requires a device gate.",
+    "Static checks cannot prove the SwiftUI view builder type-checks."
+  ]
+}

@@ -1,0 +1,32 @@
+# INACTIVE TEMPLATE — do not dispatch without explicit approval.
+# Copy to .github/workflows/islandtimer.yml on a repo that has a macOS runner.
+# The current host has no git remote and no gh CLI, so this is a build spec,
+# not a live workflow. It does not touch the xnu change-set.
+name: islandtimer-macos
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
+      - name: Install xcodegen
+        run: brew install xcodegen
+      - name: Build unsigned IPA
+        run: |
+          cd apps/islandtimer
+          ./scripts/build_unsigned_ipa.sh
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IslandTimer-unsigned
+          path: |
+            apps/islandtimer/artifacts/build/IslandTimer-unsigned.ipa
+            apps/islandtimer/artifacts/build/IslandTimer-unsigned.ipa.sha256
+            apps/islandtimer/artifacts/build/inspect_ipa.json
+          retention-days: 14
