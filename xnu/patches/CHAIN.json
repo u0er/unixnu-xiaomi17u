@@ -7,7 +7,7 @@
   "commit": "HEAD",
   "repo": "/mnt/c/Users/1/Documents/Codex/2026-10-31/wo-x/.temp/patch-stable14/seed-plus"
  },
- "patch_count": 80,
+ "patch_count": 79,
  "patches": [
   "0537-appsync-user-trust.patch",
   "0565-pandora-pas-pil-shm.patch",
@@ -87,8 +87,7 @@
   "0724-pandora-gpu-smmu-classify.patch",
   "0727-sweetusb-iap2-reject-unlock.patch",
   "0728-sweetusb-ncm-rx-arm-guard.patch",
-  "0731-nezha-island-denominator-fix.patch",
-  "0732-nezha-island-text-render.patch"
+  "0731-nezha-island-denominator-fix.patch"
  ],
  "no_index": [
   "0565-pandora-pas-pil-shm.patch",
@@ -106,8 +105,7 @@
   "0632-pandora-bt-reset-ack-subcmd3.patch",
   "0677-pandora-bt-route-0x19-fire-and-forget.patch",
   "0679-pandora-bt-route-0x19-quiet-open.patch",
-  "0731-nezha-island-denominator-fix.patch",
-  "0732-nezha-island-text-render.patch"
+  "0731-nezha-island-denominator-fix.patch"
  ],
  "files": [
   {
@@ -768,7 +766,7 @@
   },
   {
    "file": "iokit/Kernel/arm/SweetFramebuffer.cpp",
-   "terminal": "c7d3e5f90a1b2c3d4e5f60718293a4b5c6d7e8f9",
+   "terminal": "aa51b2d2db4e5ef22a0127c1d2ff17abdea484af",
    "steps": [
     {
      "patch": "0572-island-system.patch",
@@ -823,11 +821,6 @@
      "patch": "0731-nezha-island-denominator-fix.patch",
      "pre": "5d8e4e8aea61a34b125ef06dbdb5eb41f35e21c4",
      "post": "aa51b2d2db4e5ef22a0127c1d2ff17abdea484af"
-    },
-    {
-     "patch": "0732-nezha-island-text-render.patch",
-     "pre": "aa51b2d2db4e5ef22a0127c1d2ff17abdea484af",
-     "post": "c7d3e5f90a1b2c3d4e5f60718293a4b5c6d7e8f9"
     }
    ]
   }
