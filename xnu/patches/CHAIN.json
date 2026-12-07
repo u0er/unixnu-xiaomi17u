@@ -775,7 +775,7 @@
   },
   {
    "file": "iokit/Kernel/arm/SweetFramebuffer.cpp",
-   "terminal": "b7bbf39aa53c934072b1f60650f37cf3656d06bc",
+   "terminal": "cc96f7738488133626cd06851444e47e7fe09965",
    "steps": [
     {
      "patch": "0572-island-system.patch",
@@ -834,7 +834,7 @@
     {
      "patch": "0732-nezha-island-text-render.patch",
      "pre": "aa51b2d2db4e5ef22a0127c1d2ff17abdea484af",
-     "post": "b7bbf39aa53c934072b1f60650f37cf3656d06bc"
+     "post": "cc96f7738488133626cd06851444e47e7fe09965"
     }
    ]
   }
