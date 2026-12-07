@@ -892,7 +892,7 @@
   "0630-pandora-vidc-xtensa-boot.patch": "add9729302486dc76327de232df232a65169273072a4d8be77028df55692668a",
   "0631-pandora-vidc-canoe-preset-120b.patch": "12696aed0f8226362414895552c297f4b12dfeb5eef5b0745679e11b94400218",
   "0632-pandora-bt-reset-ack-subcmd3.patch": "2cbfe25e1db362694b347aa95b4f305d2fba9ed62a823572f4127bc93972bb8d",
-  "0644-nezha-island-18pm-geometry.patch": "bbf6e8b91970b0a050c6792c53e4c2b8b95dcdd06100e465f4bc682a49f47631",
+  "0644-nezha-island-18pm-geometry.patch": "7f1e4d31ec4e89e175e26821179fe093cdb7d17c1f40b80a40e7b120c2f127e8",
   "0645-camera-rxcfg-vc-sweep.patch": "a21c08daacdaa5f4057b152130c6997313aba49fbcf3f66af546cc6094da52ec",
   "0646-sweetfb-scanout-flush.patch": "f26ae77c41d8dd3dee8572d44ee1d1ba1acb70119abb44b8c105fa87a0d3cadf",
   "0647-pandora-gpu-postflush.patch": "c3803df6e80e54ea96b9cd6b79769c3748a56182323f81354a5878e9e66f1e55",

@@ -67,8 +67,9 @@ index a0a90df..0a8cdd4a 100644
  	}
 -	b->w = s->width * 110 / 375;
 -	b->h = s->width * 32 / 375;
-+	b->w = s->width * nezha_island_logical_w() / 375;
-+	b->h = s->width * nezha_island_logical_h() / 375;
++	const uint32_t denom = s->width / 3; /* 375 for 1125, 402 for 1206 */
++	b->w = s->width * nezha_island_logical_w() / (denom > 0 ? denom : 375);
++	b->h = s->width * nezha_island_logical_h() / (denom > 0 ? denom : 375);
  	b->x0 = (s->width - b->w) / 2;
 -	b->y0 = s->width * 14 / 375 - (s->width * 2 + 600) / 1200;
 +	const uint32_t top = nezha_island_top_px();
