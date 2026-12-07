@@ -107,7 +107,9 @@
   "0632-pandora-bt-reset-ack-subcmd3.patch",
   "0677-pandora-bt-route-0x19-fire-and-forget.patch",
   "0679-pandora-bt-route-0x19-quiet-open.patch",
-  "0731-nezha-island-denominator-fix.patch"
+  "0731-nezha-island-denominator-fix.patch",
+  "0726-pandora-gpu-dcvs-floor-kick.patch",
+  "0732-nezha-island-text-render.patch"
  ],
  "files": [
   {
@@ -398,9 +400,7 @@
     {
      "patch": "0726-pandora-gpu-dcvs-floor-kick.patch",
      "pre": "0629d84000000000000000000000000000000000",
-     "post": "1119d8f000000000000000000000000000000000",
-     "declared": "0629d84..1119d8f",
-     "ok": true
+     "post": "1119d8f000000000000000000000000000000000"
     }
    ]
   },
