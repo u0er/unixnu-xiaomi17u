@@ -381,7 +381,7 @@
   },
   {
    "file": "bsd/dev/pandora_gpu.c",
-   "terminal": "ae76e1b4fb58f1ab05984440a7aac54183695f59",
+   "terminal": "eaa40ee737bb22dd81cb22fbbca6484bd0fbbe4b",
    "steps": [
     {
      "patch": "0647-pandora-gpu-postflush.patch",
@@ -400,7 +400,7 @@
     {
      "patch": "0726-pandora-gpu-dcvs-floor-kick.patch",
      "pre": "0fac49b6d0f682d180ed727acb0236bf9610f466",
-     "post": "ae76e1b4fb58f1ab05984440a7aac54183695f59"
+     "post": "eaa40ee737bb22dd81cb22fbbca6484bd0fbbe4b"
     }
    ]
   },
