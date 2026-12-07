@@ -771,7 +771,7 @@
   },
   {
    "file": "iokit/Kernel/arm/SweetFramebuffer.cpp",
-   "terminal": "aa51b2d2db4e5ef22a0127c1d2ff17abdea484af",
+   "terminal": "cc96f7738488133626cd06851444e47e7fe09965",
    "steps": [
     {
      "patch": "0572-island-system.patch",
@@ -818,7 +818,7 @@
     {
      "patch": "0683-sweetfb-tear-check-and-fill-inval.patch",
      "pre": "550aabd0d8ded3fb099ab0a28df1cfc69eedf696",
-     "post": "5d8e4e8aea61a34b125ef06dbdb5eb41f35e21c4",
+     "post": "cc96f7738488133626cd06851444e47e7fe09965",
      "declared": "550aabd..5d8e4e8",
      "ok": true
     }
