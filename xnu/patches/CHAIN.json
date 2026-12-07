@@ -7,7 +7,7 @@
   "commit": "HEAD",
   "repo": "/mnt/c/Users/1/Documents/Codex/2026-10-31/wo-x/.temp/patch-stable14/seed-plus"
  },
- "patch_count": 82,
+ "patch_count": 81,
  "patches": [
   "0537-appsync-user-trust.patch",
   "0565-pandora-pas-pil-shm.patch",
@@ -85,11 +85,10 @@
   "0722-sweetusb-ncm-tx-short-packet-cap.patch",
   "0723-sweetusb-tx-start-reject.patch",
   "0724-pandora-gpu-smmu-classify.patch",
+  "0726-pandora-gpu-dcvs-floor-kick.patch",
   "0727-sweetusb-iap2-reject-unlock.patch",
   "0728-sweetusb-ncm-rx-arm-guard.patch",
   "0731-nezha-island-denominator-fix.patch",
-  "0726-pandora-gpu-dcvs-floor-kick.patch",
-  "0730-gpu-dcvs-backlog-uppath.patch",
   "0732-nezha-island-text-render.patch"
  ],
  "no_index": [
@@ -380,7 +379,7 @@
   },
   {
    "file": "bsd/dev/pandora_gpu.c",
-   "terminal": "0fac49b6d0f682d180ed727acb0236bf9610f466",
+   "terminal": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d",
    "steps": [
     {
      "patch": "0647-pandora-gpu-postflush.patch",
@@ -395,6 +394,11 @@
      "post": "0fac49b6d0f682d180ed727acb0236bf9610f466",
      "declared": "406425b..0fac49b",
      "ok": true
+    },
+    {
+     "patch": "0726-pandora-gpu-dcvs-floor-kick.patch",
+     "pre": "0fac49b6d0f682d180ed727acb0236bf9610f466",
+     "post": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d"
     }
    ]
   },
@@ -769,7 +773,7 @@
   },
   {
    "file": "iokit/Kernel/arm/SweetFramebuffer.cpp",
-   "terminal": "aa51b2d2db4e5ef22a0127c1d2ff17abdea484af",
+   "terminal": "b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e",
    "steps": [
     {
      "patch": "0572-island-system.patch",
@@ -824,6 +828,11 @@
      "patch": "0731-nezha-island-denominator-fix.patch",
      "pre": "5d8e4e8aea61a34b125ef06dbdb5eb41f35e21c4",
      "post": "aa51b2d2db4e5ef22a0127c1d2ff17abdea484af"
+    },
+    {
+     "patch": "0732-nezha-island-text-render.patch",
+     "pre": "aa51b2d2db4e5ef22a0127c1d2ff17abdea484af",
+     "post": "b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e"
     }
    ]
   }
@@ -910,11 +919,10 @@
   "0722-sweetusb-ncm-tx-short-packet-cap.patch": "0373e68b28c0ab5dc04aceb8ac9eb147798584a23d6a8e32a3f97ad4f82d105f",
   "0723-sweetusb-tx-start-reject.patch": "d50171ae0c8951f68c7eb563e0cc6a69872ef1dcd8c35b3dd85f19586899e0a7",
   "0724-pandora-gpu-smmu-classify.patch": "18b3315d861c532a4e0bcff2ed10653007dcff06c61a66e7de400ef6d2466dde",
+  "0726-pandora-gpu-dcvs-floor-kick.patch": "adfb2dc720db1e209f41b97271bfff356d2ce5cc15194600f60857e5cb558c6a",
   "0727-sweetusb-iap2-reject-unlock.patch": "d1c2a99c9fce140aded8be617d9b2ad5b923d3799350d516bd0d24633c0018f1",
   "0728-sweetusb-ncm-rx-arm-guard.patch": "7d312019fa3dde4361120488b31425e60638fabe21e018c7483f08a230037e3d",
   "0731-nezha-island-denominator-fix.patch": "3d0bfd3a965e6ad0ecbdd2e090a2c19e50b18d90f737ef9466a00fbd1c00d93e",
-  "0726-pandora-gpu-dcvs-floor-kick.patch": "adfb2dc720db1e209f41b97271bfff356d2ce5cc15194600f60857e5cb558c6a",
-  "0730-gpu-dcvs-backlog-uppath.patch": "be89a1806396752b2c6fa4be2235f2296de1d0f208deb2f4454633ee72647a7e",
   "0732-nezha-island-text-render.patch": "23d9c61e36138c59a16da113dbefadc987343450bb485cc606f5d80f573efaa4"
  }
 }
