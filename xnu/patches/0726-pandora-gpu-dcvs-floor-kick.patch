@@ -1,5 +1,4 @@
 diff --git a/bsd/dev/pandora_gpu.c b/bsd/dev/pandora_gpu.c
-index 0629d84..1119d8f 100644
 --- a/bsd/dev/pandora_gpu.c
 +++ b/bsd/dev/pandora_gpu.c
 @@ -3081,6 +3081,7 @@ static uint64_t gpu_stat_submits, gpu_stat_ns, gpu_stat_max_ns, gpu_stat_flushed

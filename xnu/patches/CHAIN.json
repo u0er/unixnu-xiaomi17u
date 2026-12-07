@@ -921,7 +921,7 @@
   "0722-sweetusb-ncm-tx-short-packet-cap.patch": "0373e68b28c0ab5dc04aceb8ac9eb147798584a23d6a8e32a3f97ad4f82d105f",
   "0723-sweetusb-tx-start-reject.patch": "d50171ae0c8951f68c7eb563e0cc6a69872ef1dcd8c35b3dd85f19586899e0a7",
   "0724-pandora-gpu-smmu-classify.patch": "18b3315d861c532a4e0bcff2ed10653007dcff06c61a66e7de400ef6d2466dde",
-  "0726-pandora-gpu-dcvs-floor-kick.patch": "adfb2dc720db1e209f41b97271bfff356d2ce5cc15194600f60857e5cb558c6a",
+  "0726-pandora-gpu-dcvs-floor-kick.patch": "e22defdbb0887bae422aa67a2ce5c1c5a3e8ca384b4fffe35d4d2482b3ca9475",
   "0727-sweetusb-iap2-reject-unlock.patch": "d1c2a99c9fce140aded8be617d9b2ad5b923d3799350d516bd0d24633c0018f1",
   "0728-sweetusb-ncm-rx-arm-guard.patch": "7d312019fa3dde4361120488b31425e60638fabe21e018c7483f08a230037e3d",
   "0731-nezha-island-denominator-fix.patch": "3d0bfd3a965e6ad0ecbdd2e090a2c19e50b18d90f737ef9466a00fbd1c00d93e",
