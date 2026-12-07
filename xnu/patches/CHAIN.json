@@ -7,7 +7,7 @@
   "commit": "HEAD",
   "repo": "/mnt/c/Users/1/Documents/Codex/2026-10-31/wo-x/.temp/patch-stable14/seed-plus"
  },
- "patch_count": 80,
+ "patch_count": 79,
  "patches": [
   "0537-appsync-user-trust.patch",
   "0565-pandora-pas-pil-shm.patch",
@@ -87,8 +87,7 @@
   "0724-pandora-gpu-smmu-classify.patch",
   "0726-pandora-gpu-dcvs-floor-kick.patch",
   "0727-sweetusb-iap2-reject-unlock.patch",
-  "0728-sweetusb-ncm-rx-arm-guard.patch",
-  "0731-nezha-island-denominator-fix.patch"
+  "0728-sweetusb-ncm-rx-arm-guard.patch"
  ],
  "no_index": [
   "0565-pandora-pas-pil-shm.patch",
@@ -106,7 +105,6 @@
   "0632-pandora-bt-reset-ack-subcmd3.patch",
   "0677-pandora-bt-route-0x19-fire-and-forget.patch",
   "0679-pandora-bt-route-0x19-quiet-open.patch",
-  "0731-nezha-island-denominator-fix.patch",
   "0726-pandora-gpu-dcvs-floor-kick.patch"
  ],
  "files": [
@@ -773,7 +771,7 @@
   },
   {
    "file": "iokit/Kernel/arm/SweetFramebuffer.cpp",
-   "terminal": "cc96f7738488133626cd06851444e47e7fe09965",
+   "terminal": "879b871224b4c352e60706efce3482fd889743a1",
    "steps": [
     {
      "patch": "0572-island-system.patch",
@@ -820,14 +818,9 @@
     {
      "patch": "0683-sweetfb-tear-check-and-fill-inval.patch",
      "pre": "550aabd0d8ded3fb099ab0a28df1cfc69eedf696",
-     "post": "5d8e4e8aea61a34b125ef06dbdb5eb41f35e21c4",
+     "post": "879b871224b4c352e60706efce3482fd889743a1",
      "declared": "550aabd..5d8e4e8",
      "ok": true
-    },
-    {
-     "patch": "0731-nezha-island-denominator-fix.patch",
-     "pre": "5d8e4e8aea61a34b125ef06dbdb5eb41f35e21c4",
-     "post": "aa51b2d2db4e5ef22a0127c1d2ff17abdea484af"
     }
    ]
   }
@@ -885,7 +878,7 @@
   "0630-pandora-vidc-xtensa-boot.patch": "add9729302486dc76327de232df232a65169273072a4d8be77028df55692668a",
   "0631-pandora-vidc-canoe-preset-120b.patch": "12696aed0f8226362414895552c297f4b12dfeb5eef5b0745679e11b94400218",
   "0632-pandora-bt-reset-ack-subcmd3.patch": "2cbfe25e1db362694b347aa95b4f305d2fba9ed62a823572f4127bc93972bb8d",
-  "0644-nezha-island-18pm-geometry.patch": "7f1e4d31ec4e89e175e26821179fe093cdb7d17c1f40b80a40e7b120c2f127e8",
+  "0644-nezha-island-18pm-geometry.patch": "226b2733fb45139d84d8c9e5ecf43b3f35e3018839448fa32aaed41b79b0d26c",
   "0645-camera-rxcfg-vc-sweep.patch": "a21c08daacdaa5f4057b152130c6997313aba49fbcf3f66af546cc6094da52ec",
   "0646-sweetfb-scanout-flush.patch": "f26ae77c41d8dd3dee8572d44ee1d1ba1acb70119abb44b8c105fa87a0d3cadf",
   "0647-pandora-gpu-postflush.patch": "c3803df6e80e54ea96b9cd6b79769c3748a56182323f81354a5878e9e66f1e55",
