@@ -1,0 +1,93 @@
+diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
+index 3ba1d919..d73b55af 100644
+--- a/bsd/dev/sweet_ufs.c
++++ b/bsd/dev/sweet_ufs.c
+@@ -2005,6 +2005,16 @@
+  */
+ extern int (*PE_halt_restart)(unsigned int type);
+ #define PL_RING_BLOCKS  (SWEET_LOG_SIZE / UFS_BLOCK)
++/*
++ * 0705 (lane40): pandora_log_sync() runs inside the MPSS ready path and inside the
++ * step_image/auth marks, where the UFS host can still be held by a long partition load
++ * or by a command that is spinning on its own 5 s deadline.  A best-effort flush must not
++ * park a modem thread behind sweet_ufs_lock or behind an unbounded ring walk, so it gets
++ * a bounded spin for the lock and a bounded flush budget.  The periodic log thread keeps
++ * the unbounded pl_flush() and remains the owner of the ring.
++ */
++#define PL_SYNC_LOCK_NS    (20ull * NSEC_PER_MSEC)
++#define PL_SYNC_BUDGET_NS  (1500ull * NSEC_PER_MSEC)
+ 
+ static bool pl_ready;
+ static uint64_t pl_flushed, pl_seq;
+@@ -2056,7 +2056,7 @@
+ 
+ /* Write ring bytes not yet on disk, then the header. Caller owns the UFS host. */
+ static int
+-pl_flush(void)
++pl_flush_deadline(uint64_t deadline)
+ {
+ 	uint64_t total = os_atomic_load(&sweet_log_total, relaxed);
+ 	if (total == pl_flushed) {
+@@ -2066,6 +2066,11 @@
+ 	uint64_t pos = total - pl_flushed >= SWEET_LOG_SIZE ? total - SWEET_LOG_SIZE : pl_flushed;
+ 	int error = 0;
+ 	while (pos < total && !error) {
++		/* 0705: a spent budget leaves pl_flushed where it was; the next flush
++		 * re-reads the same ring bytes (idempotent) instead of claiming them. */
++		if (deadline && mach_absolute_time() >= deadline) {
++			return ETIMEDOUT;
++		}
+ 		uint32_t off = (uint32_t)(pos % SWEET_LOG_SIZE);
+ 		uint32_t blk = off / UFS_BLOCK;
+ 		uint64_t need = ((uint64_t)off % UFS_BLOCK + (total - pos) + UFS_BLOCK - 1) / UFS_BLOCK;
+@@ -2099,6 +2099,12 @@
+ 		pl_flushed = total;
+ 	}
+ 	return error;
++}
++
++static int
++pl_flush(void)
++{
++	return pl_flush_deadline(0);
+ }
+ 
+ /*
+@@ -2305,10 +2305,34 @@
+ 	if (!pl_ready) {
+ 		return false;
+ 	}
+-	lck_mtx_lock(&sweet_ufs_lock);
+-	int error = pl_flush();
++	/*
++	 * 0705: never wait for sweet_ufs_lock without a bound.  A partition read or the
++	 * periodic writer can hold it for seconds; the MPSS ready path that calls this last
++	 * used to queue behind that holder forever when the holder never came back.
++	 * try_lock + delay(1) bounds the wait to PL_SYNC_LOCK_NS and reports the skip.
++	 */
++	uint64_t lock_wait, budget;
++	nanoseconds_to_absolutetime(PL_SYNC_LOCK_NS, &lock_wait);
++	uint64_t lock_deadline = mach_absolute_time() + lock_wait;
++	while (!lck_mtx_try_lock(&sweet_ufs_lock)) {
++		if (mach_absolute_time() >= lock_deadline) {
++			printf("PANDORA LOG: MARK sync skip: UFS lock busy\n");
++			return false;
++		}
++		delay(1);
++	}
++	nanoseconds_to_absolutetime(PL_SYNC_BUDGET_NS, &budget);
++	int error = pl_flush_deadline(mach_absolute_time() + budget);
+ 	lck_mtx_unlock(&sweet_ufs_lock);
+-	return error == 0;
++	if (error == ETIMEDOUT) {
++		printf("PANDORA LOG: MARK sync deferred: flush budget spent\n");
++		return false;
++	}
++	if (error) {
++		printf("PANDORA LOG: MARK sync failed %d\n", error);
++		return false;
++	}
++	return true;
+ }
+ 
+ static void

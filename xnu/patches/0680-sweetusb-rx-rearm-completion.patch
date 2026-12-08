@@ -1,0 +1,130 @@
+diff --git a/bsd/dev/sweet_usb.c b/bsd/dev/sweet_usb.c
+index 99cc598..9b9dd10 100644
+--- a/bsd/dev/sweet_usb.c
++++ b/bsd/dev/sweet_usb.c
+@@ -236,6 +236,8 @@ static struct {
+ 	bool        ncm_notify_pending;
+ 	uint32_t    rx_req;         /* bytes the armed RX TRB asked for */
+ 	bool        rx_busy;        /* an ep2 RX TRB is with the controller */
++	bool        rx_rearm_pending; /* ENDTRANSFER sent; arm on its completion */
++	const char *rx_rearm_why;   /* barrier that queued the pending re-arm */
+ 	uint32_t    rx_rsc;         /* resource index from STARTTRANSFER */
+ 	/* network */
+ 	ifnet_t     ifp;
+@@ -1303,28 +1305,33 @@ ud_rx_arm(void)
+ 		 * as NCM_NTB_MAX, and a short buffer would truncate it. */
+ 		ud.rx_req = UD_FRAME_MAX;
+ 	}
+-	printf("SWEET USB: rx arm %u bytes\n", ud.rx_req);
+ 	ud_start_trb(EP_RX, UD_TRB_RX, UD_RX, ud.rx_req, TRBCTL_NORMAL);
++	if (ud.rx_busy) {
++		printf("SWEET USB: rx arm %u bytes\n", ud.rx_req);
++	} else {
++		/* STARTTRANSFER was rejected (lane60: status 1 while the old
++		 * TRB still owned the transfer resource).  Never print a
++		 * success line for a TRB that was not queued. */
++		printf("SWEET USB: rx arm failed (%u bytes)\n", ud.rx_req);
++	}
+ }
+ 
+ /*
+  * End the ep2 RX transfer that is still with the controller.  DWC3 keeps
+  * the transfer resource busy until ENDTRANSFER (HIPRI_FORCERM) completes,
+  * so a second STARTTRANSFER without this step is rejected as "Endpoint
+- * Busy" and the TRB is never replaced.
++ * Busy" and the TRB is never replaced.  The command itself only retires
++ * the request; the resource is free when the old TRB's completion event
++ * arrives, which is why the caller does not re-arm here.
+  */
+ static bool
+ ud_rx_end(const char *why)
+ {
+-	if (!ud.rx_busy) {
+-		return true;
+-	}
+ 	if (ud_epcmd(EP_RX, DEPCMD_ENDTRANSFER | DEPCMD_HIPRI_FORCERM,
+ 	    DEPCMD_PARAM(ud.rx_rsc), 0, 0)) {
+ 		printf("SWEET USB: rx end failed (%s, rsc %u)\n", why, ud.rx_rsc);
+ 		return false;
+ 	}
+-	ud.rx_busy = false;
+ 	printf("SWEET USB: rx end (%s, rsc %u)\n", why, ud.rx_rsc);
+ 	return true;
+ }
+@@ -1333,9 +1340,10 @@ ud_rx_end(const char *why)
+  * SET_CONFIGURATION is a control-plane barrier: after it the host expects a
+  * clean ep2 pipe.  ud_configure() returns early once the endpoints exist, so
+  * the second SET_CONFIGURATION(1) of an enumeration used to leave the old TRB
+- * in place (lane46 D4: `configured (1)` at 3.752 s with no `rx arm`, then the
+- * 45 B reply at 24 s was never read).  Ending and re-arming here makes every
+- * SET_CONFIGURATION(1) produce a fresh, armed RX TRB.
++ * in place (lane46 D4).  ENDTRANSFER's command completion is not the same as
++ * the TRB completion: lane60 saw STARTTRANSFER at 2.097 return status 1 while
++ * the old TRB completed at 2.173.  Queue the re-arm in rx_rearm_pending and
++ * let ud_rx_done() arm only after that completion event.
+  */
+ static void
+ ud_rx_rearm(const char *why)
+@@ -1343,16 +1351,51 @@ ud_rx_rearm(const char *why)
+ 	if (!ud_has_mux()) {
+ 		return;
+ 	}
++	if (ud.rx_rearm_pending) {
++		printf("SWEET USB: rx rearm pending (%s), wait for completion\n", why);
++		return;
++	}
++	if (!ud.rx_busy) {
++		printf("SWEET USB: rx rearm (%s, idle)\n", why);
++		ud_rx_arm();
++		return;
++	}
++	ud.rx_rearm_pending = true;
++	ud.rx_rearm_why = why;
++	/*
++	 * Clear rx_busy before the command so an early completion event is
++	 * routed through the pending branch instead of being parsed as a
++	 * payload transfer with a stale length.
++	 */
++	ud.rx_busy = false;
+ 	if (!ud_rx_end(why)) {
++		if (ud.rx_rearm_pending) {
++			/* No completion raced the failing command: the old TRB
++			 * is still with the controller. */
++			ud.rx_busy = true;
++		}
++		ud.rx_rearm_pending = false;
++		ud.rx_rearm_why = NULL;
+ 		return;
+ 	}
+-	printf("SWEET USB: rx rearm (%s)\n", why);
+-	ud_rx_arm();
++	if (ud.rx_rearm_pending) {
++		printf("SWEET USB: rx rearm queued (%s, wait for completion)\n", why);
++	} else {
++		printf("SWEET USB: rx rearm completion raced end (%s)\n", why);
++	}
+ }
+ 
+ static void
+ ud_rx_done(void)
+ {
++	if (ud.rx_rearm_pending) {
++		const char *why = ud.rx_rearm_why ? ud.rx_rearm_why : "?";
++		ud.rx_rearm_pending = false;
++		ud.rx_rearm_why = NULL;
++		printf("SWEET USB: rx completion after end (%s), rearm\n", why);
++		ud_rx_arm();
++		return;
++	}
+ 	if (!ud.rx_busy) {
+ 		printf("SWEET USB: rx completion with no armed TRB ignored\n");
+ 		return;
+@@ -1987,6 +2030,8 @@ ud_event(uint32_t ev)
+ 			ud.ncm_tx_busy = false;
+ 			ud.rx_req = 0;
+ 			ud.rx_busy = false;
++			ud.rx_rearm_pending = false;
++			ud.rx_rearm_why = NULL;
+ 			ud.rx_rsc = 0;
+ 			ud.state = EP0_SETUP;
+ 			ud.ncm_notify_pending = false;

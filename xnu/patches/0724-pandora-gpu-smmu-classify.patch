@@ -1,0 +1,235 @@
+diff --git a/bsd/dev/pandora_gpu.c b/bsd/dev/pandora_gpu.c
+index 406425b..0fac49b 100644
+--- a/bsd/dev/pandora_gpu.c
++++ b/bsd/dev/pandora_gpu.c
+@@ -1759,7 +1759,17 @@ gpu_level12(void)
+  * under it was 29% of backboardd's kernel samples). Written leaves are cleaned a run at a time, and
+  * a run of pages in one 2 MiB block walks the tables once. Boot-arg pandora_smmu_legacy=1 keeps the
+  * earlier TLB maintenance, to measure the two under the same load. */
+-static bool
++/* 3g: why a range could not be mapped. Before, every failure came back false and
++ * pandora_gpu_bo_map folded it into EEXIST, so the log could not tell an address already
++ * mapped from a full table pool or an invalid range. */
++enum smmu_map_result {
++	SMMU_MAP_OK = 0,
++	SMMU_MAP_EINVAL,        /* iova/pa/bytes/perm invalid, or a page is not 4K aligned */
++	SMMU_MAP_EADDRINUSE,    /* a leaf in the range is already mapped */
++	SMMU_MAP_ENOSPC,        /* the context's SMMU table pool is full */
++	SMMU_MAP_EIO,           /* leaves written, the legacy context TLB invalidate failed */
++};
++static enum smmu_map_result
+ smmu_map_pages(struct smmu_ctx *c, uint64_t iova, uint64_t pa, const uint64_t *pages, uint64_t bytes,
+     unsigned perm);
+ static void smmu_unmap(struct smmu_ctx *c, uint64_t iova, uint64_t bytes);
+@@ -1842,19 +1852,19 @@ smmu_tlb_inv(struct smmu_ctx *c, uint64_t iova, uint64_t bytes)
+ static bool
+ smmu_map(struct smmu_ctx *c, uint64_t iova, uint64_t pa, uint64_t bytes, unsigned perm)
+ {
+-	return smmu_map_pages(c, iova, pa, NULL, bytes, perm);
++	return smmu_map_pages(c, iova, pa, NULL, bytes, perm) == SMMU_MAP_OK;
+ }
+ 
+ /* PAGES, when given, holds the physical address of each 4K page (an imported buffer, patch 0187);
+  * otherwise the range is PA onwards. A failure takes back the leaves this call wrote. */
+-static bool
++static enum smmu_map_result
+ smmu_map_pages(struct smmu_ctx *c, uint64_t iova, uint64_t pa, const uint64_t *pages, uint64_t bytes,
+     unsigned perm)
+ {
+ 	uint64_t pool = c->tables.root_physical, attr = (1u << 11) | (1u << 10) | 3 | (2u << 8);
+ 	unsigned in = c->tcfg.input_bits, start = c->tables.start_level;
+ 	if (((iova | pa | bytes) & 0xfff) || !bytes || iova + bytes > (1ull << in) || !(perm & ArmSmmu4KRead)) {
+-		return false;
++		return SMMU_MAP_EINVAL;
+ 	}
+ 	if (!(perm & ArmSmmu4KExecute)) {
+ 		attr |= 3ull << 53;
+@@ -1865,9 +1875,13 @@ smmu_map_pages(struct smmu_ctx *c, uint64_t iova, uint64_t pa, const uint64_t *p
+ 	}
+ 	uint64_t *t = NULL, block = UINT64_MAX;  /* the leaf table of the 2 MiB block being filled */
+ 	uint64_t run = 0, run_end = 0;          /* leaves written, not yet cleaned (physical) */
++	enum smmu_map_result why = SMMU_MAP_OK;
+ 	for (uint64_t off = 0; off < bytes; off += 0x1000) {
+ 		uint64_t va = iova + off, page = pages ? pages[off >> 12] : pa + off;
+ 		bool ok = (page & 0xfff) == 0;
++		if (!ok) {
++			why = SMMU_MAP_EINVAL;
++		}
+ 		if (ok && (va >> 21) != block) {
+ 			t = (uint64_t *)c->tva;          /* root page */
+ 			for (unsigned level = start; level < 3 && ok; level++) {
+@@ -1876,6 +1890,7 @@ smmu_map_pages(struct smmu_ctx *c, uint64_t iova, uint64_t pa, const uint64_t *p
+ 				if (!*e) {
+ 					if (c->tnext >= c->tpages) {
+ 						printf("PANDORA GPU: SMMU table pool full at iova %#llx\n", va);
++						why = SMMU_MAP_ENOSPC;
+ 						ok = false;
+ 						break;
+ 					}
+@@ -1889,6 +1904,7 @@ smmu_map_pages(struct smmu_ctx *c, uint64_t iova, uint64_t pa, const uint64_t *p
+ 		uint64_t *leaf = ok ? &t[(va >> 12) & 511] : NULL;
+ 		if (leaf && *leaf) {
+ 			printf("PANDORA GPU: iova %#llx already mapped (%#llx)\n", va, *leaf);
++			why = SMMU_MAP_EADDRINUSE;
+ 			ok = false;
+ 		}
+ 		if (!ok) {
+@@ -1896,7 +1912,7 @@ smmu_map_pages(struct smmu_ctx *c, uint64_t iova, uint64_t pa, const uint64_t *p
+ 			if (off) {
+ 				smmu_unmap(c, iova, off);
+ 			}
+-			return false;
++			return why;
+ 		}
+ 		*leaf = page | attr;
+ 		const uint64_t lpa = pool + ((vm_offset_t)leaf - c->tva);
+@@ -1908,7 +1924,10 @@ smmu_map_pages(struct smmu_ctx *c, uint64_t iova, uint64_t pa, const uint64_t *p
+ 	}
+ 	smmu_clean_run(run, run_end);
+ 	__asm__ volatile ("dsb sy" ::: "memory");
+-	return !smmu_legacy_on() || smmu_tlb_legacy(c);
++	if (smmu_legacy_on() && !smmu_tlb_legacy(c)) {
++		return SMMU_MAP_EIO;   /* the leaves are written: bo_map takes them back */
++	}
++	return SMMU_MAP_OK;
+ }
+ 
+ /* The buffer pool: physically contiguous, 1 GiB asked (myron: big, before anything else runs),
+@@ -2681,18 +2700,30 @@ pandora_gpu_bo_alloc(int client, uint64_t bytes, uint32_t align_log2, uint64_t *
+ 	int err = ENOMEM;
+ 	lck_mtx_lock(&gpu_lock);
+ 	const unsigned i = gpu_bo_free_slot();   /* 0331 */
+-	const uint64_t off = i < GPU_MAX_BOS ? gpu_pool_alloc(bytes, 1ull << align_log2) : ~0ull;
++	const bool slot_full = i >= GPU_MAX_BOS;
++	const uint64_t off = slot_full ? ~0ull : gpu_pool_alloc(bytes, 1ull << align_log2);
+ 	if (off == ~0ull) {
+-		static unsigned reported;
+-		if (reported++ < 8) {
+-			uint64_t free_bytes = 0, largest = 0;
+-			for (unsigned j = 0; j < gpu_next; j++) {
+-				free_bytes += gpu_ext_len[j];
+-				largest = MAX(largest, gpu_ext_len[j]);
++		/* 3g: an exhausted slot table and an exhausted pool are different failures; the old
++		 * line printed slot 4096 for both and its one 8-line budget could hide a class. */
++		static unsigned reported_slot, reported_pool;
++		if (slot_full) {
++			err = ENOMEM;
++			if (reported_slot++ < 4) {
++				printf("PANDORA GPU: BO allocation refused: client %d bytes %#llx align %u "
++				    "reason slots exhausted (%u)\n", client, bytes, align_log2, GPU_MAX_BOS);
++			}
++		} else {
++			err = ENOSPC;
++			if (reported_pool++ < 4) {
++				uint64_t free_bytes = 0, largest = 0;
++				for (unsigned j = 0; j < gpu_next; j++) {
++					free_bytes += gpu_ext_len[j];
++					largest = MAX(largest, gpu_ext_len[j]);
++				}
++				printf("PANDORA GPU: BO allocation refused: client %d bytes %#llx align %u "
++				    "reason pool exhausted slot %u free %#llx largest %#llx extents %u\n", client,
++				    bytes, align_log2, i, free_bytes, largest, gpu_next);
+ 			}
+-			printf("PANDORA GPU: BO allocation refused: client %d bytes %#llx align %u "
+-			    "slot %u free %#llx largest %#llx extents %u\n", client, bytes, align_log2,
+-			    i, free_bytes, largest, gpu_next);
+ 		}
+ 	}
+ 	if (off != ~0ull) {
+@@ -2700,6 +2731,11 @@ pandora_gpu_bo_alloc(int client, uint64_t bytes, uint32_t align_log2, uint64_t *
+ 		/* Zeroed, and out of the CPU caches when the kernel's view is cacheable: the
+ 		 * client maps it write-combined and the GPU reads it non-cacheably. */
+ 		if (!gpu_pool_zero(off, bytes)) {
++			static unsigned reported_zero;
++			if (reported_zero++ < 4) {
++				printf("PANDORA GPU: BO allocation refused: client %d bytes %#llx reason zeroing failed\n",
++				    client, bytes);
++			}
+ 			gpu_pool_free(off, bytes);
+ 			lck_mtx_unlock(&gpu_lock);
+ 			return ENOMEM;
+@@ -2713,6 +2749,51 @@ pandora_gpu_bo_alloc(int client, uint64_t bytes, uint32_t align_log2, uint64_t *
+ 	return err;
+ }
+ 
++/* 3g: the map result's name and errno, and one refusal counter per class: the old
++ * single counter stopped logging after 8 lines and hid every later class. */
++static const char *
++smmu_map_result_name(enum smmu_map_result r)
++{
++	switch (r) {
++	case SMMU_MAP_EINVAL:
++		return "invalid";
++	case SMMU_MAP_EADDRINUSE:
++		return "iova in use";
++	case SMMU_MAP_ENOSPC:
++		return "table pool full";
++	case SMMU_MAP_EIO:
++		return "tlb sync failed";
++	case SMMU_MAP_OK:
++		break;
++	}
++	return "ok";
++}
++
++static int
++smmu_map_errno(enum smmu_map_result r)
++{
++	switch (r) {
++	case SMMU_MAP_OK:
++		return 0;
++	case SMMU_MAP_EADDRINUSE:
++		return EADDRINUSE;
++	case SMMU_MAP_ENOSPC:
++		return ENOSPC;
++	case SMMU_MAP_EIO:
++		return EIO;
++	case SMMU_MAP_EINVAL:
++		break;
++	}
++	return EINVAL;
++}
++
++static unsigned
++smmu_map_refusals(enum smmu_map_result r)
++{
++	static unsigned n[6];
++	return n[r < 6 ? r : 0]++;
++}
++
+ /* PERM bit 0 read (required), bit 1 write; the address must lie inside the client's window. */
+ int pandora_gpu_bo_map(int client, uint64_t handle, uint64_t iova, uint32_t perm);
+ int
+@@ -2726,14 +2807,25 @@ pandora_gpu_bo_map(int client, uint64_t handle, uint64_t iova, uint32_t perm)
+ 		err = EINVAL;
+ 	} else if (b->iova) {
+ 		err = EBUSY;
+-	} else if (!smmu_map_pages(&gpu_smmu, iova, gpu_pool_pa + b->off, b->pages, b->bytes,
+-	    ArmSmmu4KRead | ((perm & 2) && !b->readonly ? ArmSmmu4KWrite : 0))) {
+-		err = EEXIST;
+ 	} else {
+-		b->iova = iova;
+-		b->perm = perm;
+-		b->map_seq = gpu_seqno;
+-		gpu_clients[client].maps++;
++		const enum smmu_map_result mr = smmu_map_pages(&gpu_smmu, iova, gpu_pool_pa + b->off,
++		    b->pages, b->bytes, ArmSmmu4KRead | ((perm & 2) && !b->readonly ? ArmSmmu4KWrite : 0));
++		err = smmu_map_errno(mr);
++		if (err == EIO) {
++			/* 3g: the leaves are written but the TLB was not invalidated: take them back, or a
++			 * later BoFree (b->iova still 0) leaves them pointing into a reused pool range. */
++			smmu_unmap(&gpu_smmu, iova, b->bytes);
++		}
++		if (err && smmu_map_refusals(mr) < 4) {
++			printf("PANDORA GPU: BO map refused: client %d handle %#llx iova %#llx bytes %#llx reason %s\n",
++			    client, handle, iova, b->bytes, smmu_map_result_name(mr));
++		}
++		if (!err) {
++			b->iova = iova;
++			b->perm = perm;
++			b->map_seq = gpu_seqno;
++			gpu_clients[client].maps++;
++		}
+ 	}
+ 	lck_mtx_unlock(&gpu_lock);
+ 	return err;

@@ -1,0 +1,33 @@
+diff --git a/bsd/dev/sweet_usb.c b/bsd/dev/sweet_usb.c
+index 9b9dd10..47082a3 100644
+--- a/bsd/dev/sweet_usb.c
++++ b/bsd/dev/sweet_usb.c
+@@ -1344,6 +1344,14 @@ ud_rx_end(const char *why)
+  * the TRB completion: lane60 saw STARTTRANSFER at 2.097 return status 1 while
+  * the old TRB completed at 2.173.  Queue the re-arm in rx_rearm_pending and
+  * let ud_rx_done() arm only after that completion event.
++ *
++ * lane63 D4: the host sent raw SET_CONFIGURATION at 2.319 and
++ * libusb_set_configuration only 57 ms later.  The second call re-entered this
++ * function while the first ENDTRANSFER was still pending, printed "pending"
++ * and returned; the completion never arrived and ep2 stayed disarmed for the
++ * rest of the boot (the 45 B reply at 20.485 s was never read).  A later
++ * barrier is authoritative: when the pending state has no live TRB, drop the
++ * stale wait and force a fresh arm instead of stalling forever.
+  */
+ static void
+ ud_rx_rearm(const char *why)
+@@ -1352,6 +1360,13 @@ ud_rx_rearm(const char *why)
+ 		return;
+ 	}
+ 	if (ud.rx_rearm_pending) {
++		if (!ud.rx_busy) {
++			printf("SWEET USB: rx rearm pending (%s), force arm\n", why);
++			ud.rx_rearm_pending = false;
++			ud.rx_rearm_why = NULL;
++			ud_rx_arm();
++			return;
++		}
+ 		printf("SWEET USB: rx rearm pending (%s), wait for completion\n", why);
+ 		return;
+ 	}

@@ -1,0 +1,37 @@
+diff --git a/bsd/dev/sweet_usb.c b/bsd/dev/sweet_usb.c
+index 64d3efa..bef37cc 100644
+--- a/bsd/dev/sweet_usb.c
++++ b/bsd/dev/sweet_usb.c
+@@ -489,19 +489,21 @@ static const uint8_t ud_carplay_dev_desc[18] = {
+  * wTotalLength must equal sizeof(this array).  Sum of the bLength bytes:
+  *   9                        configuration
+  *   9 + 7 + 7                interface 0 (mux, 2 EPs) and its two bulk EPs
++ *   8                        interface association (NCM interfaces 1..2)
+  *   9                        interface 1 (NCM control, 1 EP)
+  *   5 + 5 + 13 + 6           CDC header, union, ethernet, NCM
+  *   7                        interrupt EP 0x83
+  *   9 + 9 + 7 + 7            interface 2 alt 0, alt 1, and their bulk EPs
+- * = 109 bytes.  The array is declared without a bound so sizeof() is the exact
++ * = 117 bytes.  The array is declared without a bound so sizeof() is the exact
+  * element count; the typedefs below turn a wrong count into a compile error
+  * instead of a configuration a host silently rejects.
+  */
+ static const uint8_t ud_carplay_cfg_desc[] = {
+-	9, 2, 109, 0, 3, 1, 0, 0x80, 125,            /* config: 3 interfaces, bMaxPower 125 (2 mA units) */
++	9, 2, 117, 0, 3, 1, 0, 0x80, 125,            /* config: 3 interfaces, bMaxPower 125 (2 mA units) */
+ 	9, 4, 0, 0, 2, 0xff, 0xfe, 0x02, 0,          /* if0: Apple mux / iAP2, 2 endpoints */
+ 	7, 5, 0x81, 0x02, 0x00, 0x02, 0,             /* EP 0x81 bulk IN 512 */
+ 	7, 5, 0x01, 0x02, 0x00, 0x02, 0,             /* EP 0x01 bulk OUT 512 */
++	8, 0x0b, 1, 2, 0x02, 0x0d, 0x00, 0,          /* IAD: NCM function interfaces 1..2 */
+ 	9, 4, 1, 0, 1, 0x02, 0x0d, 0x00, 0,          /* if1 alt0: CDC-NCM control, 1 endpoint */
+ 	5, 0x24, 0x00, 0x10, 0x01,                   /* CDC header, bcdCDC 0x0110 */
+ 	5, 0x24, 0x06, 1, 2,                         /* union: master if1, slave if2 */
+@@ -523,7 +525,7 @@ static const char *const ud_carplay_strings[] = {
+ };
+ 
+ typedef char ud_carplay_dev_desc_must_be_18_bytes[(sizeof(ud_carplay_dev_desc) == 18) ? 1 : -1];
+-typedef char ud_carplay_cfg_desc_must_be_109_bytes[(sizeof(ud_carplay_cfg_desc) == 109) ? 1 : -1];
++typedef char ud_carplay_cfg_desc_must_be_117_bytes[(sizeof(ud_carplay_cfg_desc) == 117) ? 1 : -1];
+ 
+ /*
+  * Personality predicates.  UD_CARPLAY runs both functions, so every place that

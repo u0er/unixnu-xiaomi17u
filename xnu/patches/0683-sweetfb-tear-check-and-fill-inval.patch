@@ -1,0 +1,195 @@
+diff --git a/bsd/dev/pandora_dpu.c b/bsd/dev/pandora_dpu.c
+index d60a07f..0a1860f 100644
+--- a/bsd/dev/pandora_dpu.c
++++ b/bsd/dev/pandora_dpu.c
+@@ -1048,6 +1048,31 @@ pandora_scanout_ready(void)
+ 	return sc.ready;
+ }
+ 
++/**
++ * LANE_UP_HAKIOS68: the command-mode tear check counters on the main interface, as MiniIOMobileFramebuffer
++ * reads them on zeus (hakios PR68: INTF_TEAR_CHECK_EN 0x284, INTF_TEAR_VSYNC_INIT_VAL 0x294,
++ * INTF_TEAR_INT_COUNT_VAL 0x298; dpu_hw_intf_get_vsync_info). INT_COUNT_VAL is frames << 16 | the read
++ * pointer's line: the pointer that fetches the rows, starting each frame at *init. LINE_COUNT (0x2b0) is the
++ * write pointer, rows already sent, which trails that fetch; waiting on it would over-wait and does not say
++ * where the fetch is. LINES is the panel height. Read only, and only once the check is enabled: with the
++ * interface bus clocks off the read hangs until the watchdog resets the phone (PR68, zeus).
++ */
++bool pandora_scanout_tear(uint32_t *line, uint32_t *init, uint32_t *lines);
++bool
++pandora_scanout_tear(uint32_t *line, uint32_t *init, uint32_t *lines)
++{
++	uint32_t count;
++
++	if (!sc.ready || (dpu_rd(DPU_INTF(1) + 0x284) & 1) == 0) {
++		return false;
++	}
++	count = dpu_rd(DPU_INTF(1) + 0x298);
++	*line = count & 0xffff;
++	*init = dpu_rd(DPU_INTF(1) + 0x294) & 0xffff;
++	*lines = SC_PANEL_H;
++	return true;
++}
++
+ void pandora_scanout_counts(uint64_t *shows, uint64_t *faults);
+ void
+ pandora_scanout_counts(uint64_t *shows, uint64_t *faults)
+diff --git a/iokit/Kernel/arm/SweetFramebuffer.cpp b/iokit/Kernel/arm/SweetFramebuffer.cpp
+index 550aabd..5d8e4e8 100644
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+@@ -148,6 +148,10 @@ extern "C" int pandora_scanout_irq(void);                        /* 0221 */
+ extern "C" void pandora_scanout_irq_attach(void (*enable)(void));
+ extern "C" bool pandora_scanout_wait(uint32_t want, uint64_t limit_ns);
+ extern "C" void pandora_scanout_irq_counts(uint64_t out[5]);
++#if defined(PANDORA)
++/* LANE_UP_HAKIOS68: the command-mode tear check counters (hakios PR68, INTF_TEAR_*). */
++extern "C" bool pandora_scanout_tear(uint32_t *line, uint32_t *init, uint32_t *lines);
++#endif
+ #define SWEET_SCAN_MAPS 6
+ 
+ /* Dump header (block 0 of the dump area); frames follow at 4096, BGRA, tightly packed. */
+@@ -420,6 +424,100 @@ nezha_island_coverage(uint32_t x, uint32_t y, const struct nezha_island_box *b)
+ 	return cov;
+ }
+ 
++#if defined(PANDORA)
++/*
++ * LANE_UP_HAKIOS68 (hakios PR68, xnu/files/iokit/Kernel/MiniIOMobileFramebuffer.cpp): two of that patch
++ * disciplines, in the shape this tree can use.
++ *
++ * fb_inval. The GPU writes its surfaces through non-cacheable pages and does not snoop this processor
++ * caches, while this driver reads a surface through the kernel cacheable mapping: rows read for an earlier
++ * frame can come back out of the cache with the old pixels in them when CoreAnimation hands the same surface
++ * back (PR68: short streaks and tiles of an older frame, here and there). 0188 cleans each source row of the
++ * straight copy; the fill path below did not.
++ *
++ * The tear check. A panel in DSI command mode has no timing engine: INT_COUNT_VAL carries the frame in its
++ * top half and the line the read pointer is fetching from in its low half, and VSYNC_INIT_VAL is where that
++ * pointer starts each frame (PR68 panelLine: line >= init ? line - init : 0). sweetfb_tearsync=1 writes each
++ * copied row only once the fetch pointer has passed it, so a row lands on the next frame instead of being
++ * painted through by the one in flight. Off by default: it costs a frame of latency on the CPU copy, the
++ * whole copied frame waits at most 4 ms, and the copy goes ahead when the wait gives up.
++ */
++static uint32_t gTearSyncBehind, gTearSyncLate, gTearSyncOff, gTearSyncBudget;
++static uint64_t gTearSyncLogEvery, gTearSyncLogNext;
++
++static bool
++sweetfb_tearsync(void)
++{
++	static int on = -1;
++	if (on < 0) {
++		on = 0;
++		PE_parse_boot_argn("sweetfb_tearsync", &on, sizeof(on));
++		if (on) {
++			IOLog("SWEET FB: tear sync on (sweetfb_tearsync): copied rows trail the tear check fetch pointer\n");
++		}
++	}
++	return on != 0;
++}
++
++/* At most one line a second: the counters are per row, and a frame is thousands of rows. */
++static void
++sweetfb_tear_log(uint64_t now)
++{
++	if (gTearSyncLogEvery == 0) {
++		nanoseconds_to_absolutetime(NSEC_PER_SEC, &gTearSyncLogEvery);
++	}
++	if (now >= gTearSyncLogNext) {
++		IOLog("SWEET FB: tear sync: %u rows behind the fetch, %u waited out, %u check off, %u over the frame budget\n",
++		    gTearSyncBehind, gTearSyncLate, gTearSyncOff, gTearSyncBudget);
++		gTearSyncLogNext = now + gTearSyncLogEvery;
++	}
++}
++
++/* Wait for the display's fetch pointer to pass ROW; the whole copied frame waits at most 4 ms. */
++static void
++sweetfb_wait_behind(uint32_t row)
++{
++	static uint32_t lastRow;
++	static uint64_t frameUntil;
++	static bool frameBudget;
++	uint64_t now;
++	uint32_t line, init, lines;
++
++	now = mach_absolute_time();
++	if (!frameBudget || row <= lastRow) {
++		frameBudget = true;
++		frameUntil = now;
++		nanoseconds_to_absolutetime(4 * NSEC_PER_MSEC, &frameUntil);
++		frameUntil += now;
++	}
++	lastRow = row;
++	if (now >= frameUntil) {
++		gTearSyncBudget++;
++		sweetfb_tear_log(now);
++		return;
++	}
++	if (!pandora_scanout_tear(&line, &init, &lines) || lines == 0 || lines <= row) {
++		gTearSyncOff++;
++		sweetfb_tear_log(now);
++		return;
++	}
++	while ((now = mach_absolute_time()) < frameUntil) {
++		if ((line >= init ? line - init : 0) > row) {
++			gTearSyncBehind++;
++			sweetfb_tear_log(now);
++			return;
++		}
++		if (!pandora_scanout_tear(&line, &init, &lines)) {
++			gTearSyncOff++;
++			sweetfb_tear_log(now);
++			return;
++		}
++	}
++	gTearSyncBudget++;
++	sweetfb_tear_log(now);
++}
++#endif
++
+ /* Static Pro Max style mask, after the GPU fence and before either display path.
+  * Coordinates scale with the composed frame; no UI process or input handler. */
+ static void
+@@ -2254,6 +2352,11 @@ AppleCLCD::present(const uint8_t *rec)
+ 					/* GPU output is mapped non-cacheably. Bulk reads avoid one bus
+ 					 * access per scaled pixel, including duplicated rows/columns. */
+ 					if (ly != lastY) {
++						/* LANE_UP_HAKIOS68: as 0188 does on the straight copy, and the PR68 fb_inval in drawRows: the
++						 * source rows come out of this processor cache first, or the fill shows an older frame in them. */
++						if (sweetfb_gpu_frames()) {
++							flush_dcache((vm_offset_t)(uintptr_t)(srow + sx), (unsigned)w * 4, FALSE);
++						}
+ 						memcpy(fFillRow, srow + sx, (size_t)w * 4);
+ 						lastY = ly;
+ 					}
+@@ -2268,6 +2371,9 @@ AppleCLCD::present(const uint8_t *rec)
+ 						}
+ 					}
+ 				}
++				/* LANE_UP_HAKIOS68: the PR68 dsb sy after drawRows: the panel memory is write-combined,
++				 * and its write buffers are drained before the scan comes for the rows. */
++				__asm__ volatile ("dsb sy" ::: "memory");
+ 				cpuFrame = true;
+ #if defined(PANDORA)
+ 				drawnMask |= 1u << layer;
+@@ -2326,6 +2432,11 @@ AppleCLCD::present(const uint8_t *rec)
+ 			copyStart = mach_absolute_time();
+ #endif
+ 			if (copied != 2) for (int32_t y = 0; y < h; y++) {
++#if defined(PANDORA)
++				if (sweetfb_tearsync()) {
++					sweetfb_wait_behind((uint32_t)(dy + y));
++				}
++#endif
+ #if defined(PANDORA)
+ 				if (sweetfb_gpu_frames()) {
+ 					flush_dcache((vm_offset_t)(src + s->offset + (uint64_t)(sy + y) * s->bytesPerRow + (uint64_t)sx * 4),
+@@ -2343,6 +2454,8 @@ AppleCLCD::present(const uint8_t *rec)
+ 					drow[x] = srow[x];
+ 				}
+ 			}
++			/* LANE_UP_HAKIOS68: the frame writes out of the write buffers before the scan reads it. */
++			__asm__ volatile ("dsb sy" ::: "memory");
+ #if defined(FUXI)
+ 			if (copied != 2) {
+ 				cpuFrame = true;

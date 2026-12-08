@@ -1,0 +1,93 @@
+diff --git a/bsd/dev/pandora_dpu.c b/bsd/dev/pandora_dpu.c
+index d26762c..75e043b 100644
+--- a/bsd/dev/pandora_dpu.c
++++ b/bsd/dev/pandora_dpu.c
+@@ -364,6 +364,8 @@
+ #define SC_Q_SRC_SIZE     0x40u
+ #define SC_Q_SRC_SIZE_UV  0x44u
+ #define SC_Q_DST_SIZE     0x48u
++#define SC_Q_COEF_LUT_CTRL 0x4cu
++#define SC_Q_BUFFER_CTRL  0x50u
+ #define SC_Q_INIT_Y_H     0x90u
+ #define SC_Q_INIT_Y_V     0x94u
+ #define SC_Q_INIT_UV_H    0x98u
+@@ -389,6 +391,8 @@
+ 	unsigned tnext, bank, smr;
+ 	uint32_t panel_s2cr, cb_off;
+ 	uint32_t saved[SC_PIPES][SC_SAVED], saved_qop[SC_PIPES];
++	uint32_t saved_qbc[SC_PIPES], saved_qlut[SC_PIPES], saved_up[SC_PIPES];
++	uint32_t qbc, qlut, qrot;
+ 	uint32_t fmt, pat;              /* REC0 format/unpack the pipes read the surface with */
+ 	uint32_t panel_addr;            /* what the pipes read before (0xfc800000) */
+ 	bool slot_used[SC_SLOTS];
+@@ -617,6 +621,9 @@
+ 			sc.saved[p][r] = dpu_rd(sc_rec[p] + sc_save_regs[r]);
+ 		}
+ 		sc.saved_qop[p] = dpu_rd(sc_qseed[p] + SC_Q_OP_MODE);
++		sc.saved_qbc[p] = dpu_rd(sc_qseed[p] + SC_Q_BUFFER_CTRL);
++		sc.saved_qlut[p] = dpu_rd(sc_qseed[p] + SC_Q_COEF_LUT_CTRL);
++		sc.saved_up[p] = dpu_rd(sc_rec[p] + 0x4);
+ 	}
+ 	/* Patch 0648: the 0560/0561 format work never reached the built kernel (an img26e/img26g
+ 	 * byte scan finds no "pipe format" string), so the pipes kept the bootloader's format and
+@@ -640,6 +647,16 @@
+ 		dpu_wr(sc_rec[p] + 0x4, sc.pat);
+ 	}
+ 	printf("PANDORA SCANOUT: pipe format %08x unpack %08x\n", sc.fmt, sc.pat);
++	{
++		int rot = 1;
++		uint32_t qbc = 0, qlut = 0;
++		(void)PE_parse_boot_argn("pandora_qrot", &rot, sizeof(rot));
++		(void)PE_parse_boot_argn("pandora_qbc", &qbc, sizeof(qbc));
++		(void)PE_parse_boot_argn("pandora_qlut", &qlut, sizeof(qlut));
++		sc.qrot = rot; sc.qbc = qbc; sc.qlut = qlut;
++		printf("PANDORA ROT: qrot %u qbc %08x qlut %08x; abl qbc %08x/%08x qlut %08x/%08x unpack %08x/%08x\n",
++		    sc.qrot, sc.qbc, sc.qlut, sc.saved_qbc[0], sc.saved_qbc[1], sc.saved_qlut[0], sc.saved_qlut[1], sc.saved_up[0], sc.saved_up[1]);
++	}
+ 	sc.on_panel = true;
+ 	sc.ready = true;
+ 	printf("PANDORA SCANOUT: the display reads through bank %u's tables, no fault: frames can be scanned out\n", sc.bank);
+@@ -742,6 +759,12 @@
+ 			dpu_wr(q + SC_Q_SRC_SIZE, sw | (h << 16));
+ 			dpu_wr(q + SC_Q_SRC_SIZE_UV, sw | (h << 16));
+ 			dpu_wr(q + SC_Q_DST_SIZE, dw | (dh << 16));
++			if (sc.qrot == 1) {
++				if (sc.qbc != 0xffffffffu) dpu_wr(q + SC_Q_BUFFER_CTRL, sc.qbc);
++				if (sc.qlut != 0xffffffffu) dpu_wr(q + SC_Q_COEF_LUT_CTRL, sc.qlut);
++			} else if (sc.qrot == 2) {
++				dpu_wr(r + 0x4, 0x00030102u);
++			}
+ 			/* enable, Y/RGB filter bilinear (3), blend, non-DX format, alpha bilinear (1) */
+ 			/* 0650: img26i carries img26h's proven XRGB op mode. fill=1 hands the pipes an
+ 			 * opaque BGRA surface; QSEED's alpha (BIT10/BIT29) and blend (BIT31) turned it
+@@ -750,8 +773,19 @@
+ 			dpu_wr(q + SC_Q_OP_MODE, 0x00034401u);
+ 		} else {
+ 			dpu_wr(r + SC_OP_MODE, sc.saved[p][0]);
++			dpu_wr(r + 0x4, sc.saved_up[p]);
+ 			dpu_wr(q + SC_Q_OP_MODE, sc.saved_qop[p]);
+-		}
++			dpu_wr(q + SC_Q_BUFFER_CTRL, sc.saved_qbc[p]);
++			dpu_wr(q + SC_Q_COEF_LUT_CTRL, sc.saved_qlut[p]);
++		}
++	}
++	if (sc.shows == 0) {
++		printf("PANDORA ROT: rec0 fmt %08x up %08x lm0 fg %08x alpha %08x intf1 cfg %08x cfg2 %08x fmt %08x\n",
++		    dpu_rd(sc_rec[0] + 0x0), dpu_rd(sc_rec[0] + 0x4), dpu_rd(DPU_LM(0) + 0x44), dpu_rd(DPU_LM(0) + 0x48),
++		    dpu_rd(DPU_INTF(1) + 0x4), dpu_rd(DPU_INTF(1) + 0x60), dpu_rd(DPU_INTF(1) + 0x90));
++		printf("PANDORA ROT: readback p0 qbc %08x qlut %08x qop %08x | p1 qbc %08x qlut %08x qop %08x\n",
++		    dpu_rd(sc_qseed[0] + SC_Q_BUFFER_CTRL), dpu_rd(sc_qseed[0] + SC_Q_COEF_LUT_CTRL), dpu_rd(sc_qseed[0] + SC_Q_OP_MODE),
++		    dpu_rd(sc_qseed[1] + SC_Q_BUFFER_CTRL), dpu_rd(sc_qseed[1] + SC_Q_COEF_LUT_CTRL), dpu_rd(sc_qseed[1] + SC_Q_OP_MODE));
+ 	}
+ 	__asm__ volatile ("dsb sy" ::: "memory");
+ 	dpu_wr(DPU_CTL(0) + 0x18, SC_FLUSH);
+@@ -776,6 +810,9 @@
+ 			dpu_wr(sc_rec[p] + sc_save_regs[r], sc.saved[p][r]);
+ 		}
+ 		dpu_wr(sc_qseed[p] + SC_Q_OP_MODE, sc.saved_qop[p]);
++		dpu_wr(sc_qseed[p] + SC_Q_BUFFER_CTRL, sc.saved_qbc[p]);
++		dpu_wr(sc_qseed[p] + SC_Q_COEF_LUT_CTRL, sc.saved_qlut[p]);
++		dpu_wr(sc_rec[p] + 0x4, sc.saved_up[p]);
+ 	}
+ 	__asm__ volatile ("dsb sy" ::: "memory");
+ 	dpu_wr(DPU_CTL(0) + 0x18, SC_FLUSH);

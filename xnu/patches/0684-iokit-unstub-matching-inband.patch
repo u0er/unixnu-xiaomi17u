@@ -1,0 +1,26 @@
+diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
+index 163fce1..14c7c73 100644
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+@@ -2710,7 +2710,9 @@ is_io_service_get_matching_services(
+ 	io_string_t matching,
+ 	io_iterator_t *existing )
+ {
+-	return kIOReturnUnsupported;
++	return internal_io_service_get_matching_services(main_port,
++	    matching, (mach_msg_type_number_t) strnlen(matching,
++	    sizeof (io_string_t) - 1) + 1, existing);
+ }
+ 
+ /* Routine io_service_get_matching_services_ool */
+@@ -2800,7 +2802,9 @@ is_io_service_get_matching_service(
+ 	io_string_t matching,
+ 	io_service_t *service )
+ {
+-	return kIOReturnUnsupported;
++	return internal_io_service_get_matching_service(main_port,
++	    matching, (mach_msg_type_number_t) strnlen(matching,
++	    sizeof (io_string_t) - 1) + 1, service);
+ }
+ 
+ /* Routine io_service_get_matching_services_ool */

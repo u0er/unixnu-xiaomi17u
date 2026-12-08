@@ -1,0 +1,49 @@
+diff --git a/bsd/dev/sweet_usb.c b/bsd/dev/sweet_usb.c
+index dd355bde0eef..d744ca62a453 100644
+--- a/bsd/dev/sweet_usb.c
++++ b/bsd/dev/sweet_usb.c
+@@ -743,6 +743,15 @@ static void ud_carrier_publish(const char *why);
+ #define NCM_NTB_FRAME_BASE          58  /* TX only: first datagram, (58+14)%4==0 */
+ #define NCM_NTB_FRAME_ALIGN         2   /* TX only: datagram offset % 4 */
+ 
++/* TX capacity handed to ud_ncm_ntb_build(): one byte short of the DMA buffer
++ * so ud_tx_kick_locked() can always append the short-packet pad inside the
++ * buffer.  With the full NCM_NTB_MAX a block of exactly 2048 is a multiple of
++ * 512 and has no room for that byte, so the host would see four full packets
++ * and no end-of-transfer short packet. */
++#define NCM_NTB_TX_CAP              (NCM_NTB_MAX - 1u)
++typedef char ud_ncm_tx_cap_reserves_pad[
++    (NCM_NTB_TX_CAP + 1u <= NCM_NTB_MAX && NCM_NTB_TX_CAP >= NCM_NTB_FRAME_BASE) ? 1 : -1];
++
+ /* The TX frame base must clear the header area and satisfy the alignment; a
+  * regression to 56 makes every datagram's IP header misaligned on the wire. */
+ typedef char ud_ncm_frame_base_must_clear_header_area[
+@@ -861,7 +870,11 @@ ud_ncm_ntb_build(uint8_t *out, uint32_t cap)
+ 		if (count > 0) {
+ 			start += (NCM_NTB_FRAME_ALIGN - start) & 3u;
+ 		}
+-		if (start + len > cap) {
++		/* Reserve the byte ud_tx_kick_locked() appends when the block
++		 * length is a multiple of 512: the block must round up to four
++		 * bytes inside cap, otherwise a full 2048-byte NTB would need a
++		 * pad written past the end of the 2 KiB DMA buffer. */
++		if (((start + len + 3u) & ~3u) > cap) {
+ 			break;
+ 		}
+ 		if (start > off) {
+@@ -1732,11 +1745,13 @@ ud_tx_kick_locked(void)
+ 		if (*busy || !ud.configured) {
+ 			return;
+ 		}
+-		n = ud_ncm_ntb_build((uint8_t *)(ud.dma + buf), NCM_NTB_MAX);
++		n = ud_ncm_ntb_build((uint8_t *)(ud.dma + buf), NCM_NTB_TX_CAP);
+ 		if (n == 0) {
+ 			return;
+ 		}
+-		/* Force a short packet when the NTB is a multiple of 512. */
++		/* Force a short packet when the NTB is a multiple of 512.
++		 * NCM_NTB_TX_CAP guarantees n <= NCM_NTB_MAX - 4 here, so the pad
++		 * byte always fits in the DMA buffer. */
+ 		if ((n % 512) == 0 && n < NCM_NTB_MAX) {
+ 			((uint8_t *)(ud.dma + buf))[n++] = 0;
+ 		}
