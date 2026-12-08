@@ -1,0 +1,27 @@
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+@@ -1567,7 +1567,23 @@
+ 	}
+ 	if (fScanToPanel) {
+ 		if (pandora_scanout_current(0)) {
+-			sweet_scan_drop(&fScanShown);
++			/*
++			 * 0733: keep fScanShown across display off.
++			 *
++			 * Dropping it here released the IOSurface (refcount 0) while the
++			 * pipes were already back on the blacked-out panel memory. The
++			 * redraw that RequestPowerChange(1) asks for then could not find
++			 * the surface -- present() resolves the swap record's surface id
++			 * through sweet_surface_copy() -- so it failed and the pipes stayed
++			 * on the black panel memory. The panel and the backlight were up,
++			 * so the wake looked broken until SpringBoard happened to rebuild
++			 * its layer tree minutes later ("trying to set state of nil
++			 * layer") and a fresh surface finally reached scanShow().
++			 *
++			 * Holding exactly one surface lets the wake redraw the last frame.
++			 * Every successful scanShow() drops the previous hold, so this
++			 * never accumulates.
++			 */
+ 			sweet_scan_drop(&fScanQueued);
+ 			/* 0556: keep the panel latch while fill-mode composition is in use;
+ 			 * clearing it made scanPanel() re-log and re-enter every frame. */
