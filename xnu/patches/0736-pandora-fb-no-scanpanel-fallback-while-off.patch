@@ -1,0 +1,23 @@
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+@@ -1891,11 +1891,19 @@
+ 			OSSafeReleaseNULL(s);
+ 		}
+ 	}
+ 	/* 0217: the pipes take the frame themselves when they can; else the panel memory and the copy below. */
+ 	const bool scanned = shows && scanPresent(rec, mask);
+-	if (shows && !scanned) {
++		/*
++		 * 0736: not while the display is off.  SpringBoard keeps presenting after
++		 * RequestPowerChange(0) (the lock animation), and scanPresent() fails for
++		 * those frames, so this fallback sent the pipes back to the panel memory
++		 * during display off -- undoing 0734 and forcing the wake to rebuild.
++		 * 0734 already leaves scanout alone when off, so there is nothing to fall
++		 * back to.
++		 */
++		if (shows && !scanned && !fPowerOff) {
+ 		scanPanel();
+ 	}
+ 	if (shows) {
+ 		if (scanned) {
+ 			fScanFrames++;
