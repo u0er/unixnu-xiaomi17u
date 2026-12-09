@@ -1,0 +1,22 @@
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+@@ -1686,9 +1686,18 @@
+ 				__asm__ volatile ("dsb sy" ::: "memory");
+ 			}
+ 		}
+ 		last = mach_absolute_time();
+-		(void)scanPanel();      /* 0555: retry until the panel memory is scanned */
++		/*
++		 * 0735: not while the display is off.  0555 added the retry so a boot never
++		 * latched the last surface (the boot logo) on the pipes, but running it after
++		 * every frame also sends the pipes back to the panel memory during display
++		 * off, which is exactly what the wake then has to undo.  The off case is now
++		 * handled by 0734 (which leaves scanout alone), so skip it here.
++		 */
++		if (!fPowerOff) {
++			(void)scanPanel();      /* 0555: retry until the panel memory is scanned */
++		}
+ 		(void)scanSettle();
+ 		if (swapAbs) {
+ 			const uint64_t took = mach_absolute_time() - swapAbs;
+ 			fScreenSum += took;
