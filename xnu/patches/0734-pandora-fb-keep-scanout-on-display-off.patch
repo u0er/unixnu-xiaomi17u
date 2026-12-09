@@ -1,0 +1,33 @@
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+@@ -1707,8 +1707,20 @@
+  * pipes back on it if they read a surface: black on screen, and the surfaces are let go. */
+ void
+ AppleCLCD::displayOff(void)
+ {
++	/*
++	 * 0734: leave the pipes on the last surface and the panel memory alone.
++	 *
++	 * The old body blacked the panel memory and sent the pipes back to it, so a
++	 * wake had nothing to show until SpringBoard rebuilt its UI -- measured
++	 * 1.1-3.0 s of the boot progress screen on every wake. This panel is AMOLED:
++	 * the backlight is already 0 when this runs, so the display is black
++	 * regardless. Keeping scanout on the last surface means a wake resumes the
++	 * frame that was already on screen instead of rebuilding it. No surface is
++	 * released here either, so the holds stay live.
++	 */
++#if 0
+ 	for (uint32_t y = 0; y < fHeight; y++) {
+ 		volatile uint64_t *row = (volatile uint64_t *)(fPixels + (uint64_t)y * fRowBytes);
+ 		for (uint32_t x = 0; x < fWidth / 2; x++) {
+ 			row[x] = 0;
+@@ -1721,8 +1733,9 @@
+ 		nanoseconds_to_absolutetime(NSEC_PER_MSEC, &deadline);
+ 		clock_delay_until(deadline);
+ 	}
+ 	(void)scanSettle();
++#endif
+ }
+ 
+ /*
+  * 0218: swap_wait_gated's tests, with the lock held. 0: the swap is off the screen (not queued, not active, not the
