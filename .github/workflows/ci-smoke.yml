@@ -1,0 +1,98 @@
+name: ci-smoke
+
+# CI smoke build for Xiaomi 17 Ultra (nezha) iOS 27 branch.
+# Runs only on GitHub-hosted public runners (free for public repositories).
+# Uploads ONLY plain-text logs (never Apple-derived binaries), so checking results costs ~0 download traffic.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Build scope"
+        type: choice
+        options: ["check-only", "kernel"]
+        default: "kernel"
+      unixnu_ref:
+        description: "UniXNU core ref"
+        default: "main"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-smoke-${{ github.ref }}-${{ inputs.mode }}
+  cancel-in-progress: true
+
+jobs:
+  kernel-smoke:
+    runs-on: macos-26
+    timeout-minutes: 180
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+      HOMEBREW_NO_ENV_HINTS: 1
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: device
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: ${{ inputs.unixnu_ref }}
+          path: UniXNU
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install host tools
+        run: |
+          brew install llvm lld mtools dtc cmake ninja pkgconf bison rustup zstd openssl@3 blacktop/tap/ipsw
+          command -v unifdef >/dev/null || brew install unifdef
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix unifdef)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix rustup)/bin" >> "$GITHUB_PATH"
+
+      - name: Check-only (defconfig, fetch, status, tree, porting-record)
+        working-directory: UniXNU
+        run: |
+          ../device/scripts/package.sh --os 27 --unixnu "$PWD" --check-only
+
+      - name: Build XNU kernel (mode=kernel)
+        if: inputs.mode == 'kernel'
+        working-directory: UniXNU
+        env:
+          # prepare-xnu-source.py lists Apple sources via GitHub API; token avoids anonymous rate limits
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          ./unixnu build kernel -D ../device --os ipados-27.0.1-24A446
+
+      - name: Stage plain-text logs only
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci-logs"
+          find . -path '*/out/*/logs/*.log' -type f 2>/dev/null | while IFS= read -r f; do
+            # Skip files containing NUL bytes (binary)
+            if grep -qI . "$f" 2>/dev/null; then
+              base=$(basename "$f")
+              dest="$RUNNER_TEMP/ci-logs/${base}"
+              i=0
+              while [ -e "$dest" ]; do
+                i=$((i + 1))
+                dest="$RUNNER_TEMP/ci-logs/${i}-${base}"
+              done
+              cp "$f" "$dest"
+            fi
+          done || true
+          ls -lh "$RUNNER_TEMP/ci-logs" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ci-smoke-logs-${{ github.run_number }}
+          path: ${{ runner.temp }}/ci-logs/*.log
+          if-no-files-found: warn
+          retention-days: 1
