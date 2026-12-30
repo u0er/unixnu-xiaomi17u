@@ -16,13 +16,18 @@ on:
         description: "UniXNU core ref"
         default: "main"
         type: string
+  # Branch-scoped trigger so manual CI runs work without merging into default branch `main`.
+  # Updating `ci/smoke-trigger` (e.g. via GitHub Contents API) or this workflow file on `ios27` starts a run.
+  push:
+    branches: [ios27]
+    paths: [".github/workflows/ci-smoke.yml", "ci/smoke-trigger"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-smoke-${{ github.ref }}-${{ inputs.mode }}
-  cancel-in-progress: true
+  group: ci-smoke-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   kernel-smoke:
@@ -48,6 +53,24 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Resolve parameters (inputs or ci/smoke-trigger)
+        id: params
+        working-directory: device
+        env:
+          INPUT_MODE: ${{ inputs.mode }}
+        run: |
+          mode="${INPUT_MODE:-kernel}"
+          trig="ci/smoke-trigger"
+          if [ -f "$trig" ]; then
+            while IFS='=' read -r k v; do
+              case "$k" in
+                mode) [ -n "$v" ] && mode="$v" ;;
+              esac
+            done < "$trig"
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Resolved mode: $mode"
+
       - name: Install host tools
         run: |
           brew install llvm lld mtools dtc cmake ninja pkgconf bison rustup zstd openssl@3 blacktop/tap/ipsw
@@ -62,7 +85,7 @@ jobs:
           ../device/scripts/package.sh --os 27 --unixnu "$PWD" --check-only
 
       - name: Build XNU kernel (mode=kernel)
-        if: inputs.mode == 'kernel'
+        if: steps.params.outputs.mode == 'kernel'
         working-directory: UniXNU
         env:
           # prepare-xnu-source.py lists Apple sources via GitHub API; token avoids anonymous rate limits
