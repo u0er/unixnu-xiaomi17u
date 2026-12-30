@@ -27,7 +27,7 @@ permissions:
 
 concurrency:
   group: ci-smoke-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   kernel-smoke:
@@ -82,7 +82,7 @@ jobs:
       - name: Check-only (defconfig, fetch, status, tree, porting-record)
         working-directory: UniXNU
         run: |
-          ../device/scripts/package.sh --os 27 --unixnu "$PWD" --check-only
+          ../device/scripts/package.sh --os 27 --unixnu "$PWD" --check-only --skip-extract
 
       - name: Build XNU kernel (mode=kernel)
         if: steps.params.outputs.mode == 'kernel'
