@@ -1,10 +1,36 @@
 name: Device documentation
 
-on: [push, pull_request]
+# Branch-scoped porting record check for `ios27`.
+# The upstream reusable workflow diffs against the repository's default branch (`main`), which on this
+# repository is an unrelated iOS 16 history. Pin BASE to the verified `ios27` baseline commit so only our
+# incremental changes on this branch are audited.
+
+on:
+  push:
+    branches: [ios27]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   porting-record:
-    uses: UniXNU/UniXNU/.github/workflows/porting-record.yml@main
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: device
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: main
+          path: tools
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate structure and changed areas
+        env:
+          BASE_SHA: 680574867719cb14d8566f0db32bfee0ce01dbbb
+        run: |
+          python3 tools/scripts/porting-record.py check --device device --base "$BASE_SHA"

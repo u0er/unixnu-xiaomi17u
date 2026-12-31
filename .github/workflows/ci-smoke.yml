@@ -1,7 +1,7 @@
 name: ci-smoke
 
 # CI smoke build for Xiaomi 17 Ultra (nezha) iOS 27 branch.
-# Runs only on GitHub-hosted public runners (free for public repositories).
+# Runs on GitHub-hosted public runners (currently macos-15-intel to avoid macos-26 arm64 queue starvation).
 # Uploads ONLY plain-text logs (never Apple-derived binaries), so checking results costs ~0 download traffic.
 
 on:
@@ -16,7 +16,7 @@ on:
         description: "UniXNU core ref"
         default: "main"
         type: string
-  # Branch-scoped trigger so manual CI runs work without merging into default branch `main`.
+  # Branch-scoped trigger so CI runs work without merging into default branch `main`.
   # Updating `ci/smoke-trigger` (e.g. via GitHub Contents API) or this workflow file on `ios27` starts a run.
   push:
     branches: [ios27]
@@ -31,13 +31,12 @@ concurrency:
 
 jobs:
   kernel-smoke:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 180
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
       HOMEBREW_NO_ENV_HINTS: 1
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,7 +44,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: UniXNU/UniXNU
-          ref: ${{ inputs.unixnu_ref }}
+          ref: ${{ inputs.unixnu_ref || 'main' }}
           path: UniXNU
           submodules: recursive
           persist-credentials: false
@@ -70,6 +69,25 @@ jobs:
           fi
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "Resolved mode: $mode"
+
+      - name: Select Xcode toolchain
+        run: |
+          XCODE_DEV=""
+          if [ -d "/Applications/Xcode_26.6.app/Contents/Developer" ]; then
+            XCODE_DEV="/Applications/Xcode_26.6.app/Contents/Developer"
+          else
+            LATEST_26=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)
+            if [ -n "$LATEST_26" ] && [ -d "$LATEST_26/Contents/Developer" ]; then
+              XCODE_DEV="$LATEST_26/Contents/Developer"
+            elif [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
+              XCODE_DEV="/Applications/Xcode.app/Contents/Developer"
+            fi
+          fi
+          echo "Available Xcode bundles: $(ls -d /Applications/Xcode*.app 2>/dev/null || true)"
+          [ -n "$XCODE_DEV" ] || { echo "No usable Xcode found under /Applications" >&2; exit 1; }
+          echo "DEVELOPER_DIR=$XCODE_DEV" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$XCODE_DEV" xcodebuild -version
+          DEVELOPER_DIR="$XCODE_DEV" xcrun --sdk iphoneos --show-sdk-version || true
 
       - name: Install host tools
         run: |
